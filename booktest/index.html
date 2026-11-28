@@ -1,0 +1,77 @@
+---
+layout: default
+title: "2027 Vendor Registration"
+description: "Register your business for Edge of Liberty's 2027 craft fair season."
+---
+<link rel="stylesheet" href="/booktest/booking.css">
+<article id="vendor-booking">
+  <h1>Your place at the fair</h1>
+  <p>Join the Edge of Liberty vendor family for 2027. Choose a season pass or individual Sundays.</p>
+  <p id="notice" role="status" aria-live="polite">Start with the email address used for your vendor orders.</p>
+  <p role="note"><strong>PayPal Sandbox testing:</strong> verification and confirmation emails are real. Payments are simulated by PayPal Sandbox; use a Sandbox buyer account. These test registrations do not update the planning spreadsheet.</p>
+  <details id="sandbox-access" hidden>
+    <summary>Controlled Sandbox testing</summary>
+    <p>Approved testers only. Email messages are real; PayPal Sandbox payments are test transactions. No Live payments are enabled by this access key.</p>
+    <label>Private Sandbox access key <input id="sandbox-key" type="password" autocomplete="off"></label>
+    <p>The key is kept in this browser tab for the PayPal return. Use “Clear test access” when finished.</p>
+    <button id="clear-sandbox" type="button">Clear test access</button>
+  </details>
+  <form id="email-form">
+    <label>Order email <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <label class="honeypot" aria-hidden="true">Leave this blank <input name="website" tabindex="-1" autocomplete="off"></label>
+    <button>Send verification code</button>
+  </form>
+  <form id="code-form" hidden>
+    <label>Code from your email <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+    <button>Verify email</button>
+  </form>
+  <form id="registration-form" hidden>
+    <h2 id="welcome">Tell us about your business</h2>
+    <p id="vendor-page" hidden><a target="_blank" rel="noopener">Review your existing vendor page</a></p>
+    <fieldset id="review-options" hidden>
+      <legend>Your vendor page</legend>
+      <label><input type="radio" name="review" value="good" checked> Everything looks good</label>
+      <label><input type="radio" name="review" value="minor"> Minor adjustments</label>
+      <label><input type="radio" name="review" value="redesign"> Full site redesign</label>
+      <p id="minor-help" hidden></p>
+    </fieldset>
+    <label>Business name <input name="name" required maxlength="160" autocomplete="organization"></label>
+    <label>Contact name <input name="contactName" required maxlength="100" autocomplete="name"></label>
+    <div id="questionnaire">
+      <label>Phone <input name="phone" type="tel" maxlength="40" autocomplete="tel"></label>
+      <label>Business description <textarea name="description" maxlength="5000"></textarea></label>
+      <label>Products or services <textarea name="products" maxlength="3000"></textarea></label>
+      <label>Website and social media links <textarea name="links" maxlength="2000"></textarea></label>
+      <p>No photo uploads are needed. We’ll follow up about images with your permission.</p>
+    </div>
+    <fieldset>
+      <legend>Your 2027 dates</legend>
+      <p>Previously booked dates stay checked and cannot be purchased again. Prices are calculated securely when you review your selection.</p>
+      <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass</label>
+      <div id="dates" class="date-grid"></div>
+    </fieldset>
+    <fieldset id="internal-test" hidden>
+      <legend>Authorized internal test only</legend>
+      <p>No PayPal transaction or real booking will be created.</p>
+      <label>Internal authorization key <input name="testKey" type="password" autocomplete="off"></label>
+    </fieldset>
+    <button id="review-order">Review order</button>
+  </form>
+  <section id="order-summary" hidden aria-labelledby="summary-title">
+    <h2 id="summary-title">Review your registration</h2>
+    <div id="summary-lines"></div>
+    <p id="payment-explanation">Continue to PayPal to approve payment. Registration is confirmed only after payment is verified.</p>
+    <button id="pay">Continue to PayPal</button>
+    <button id="edit" type="button" class="secondary">Change selection</button>
+  </section>
+  <section id="result" hidden aria-labelledby="result-title">
+    <h2 id="result-title">Registration status</h2>
+    <div id="result-details"></div>
+    <button id="capture" hidden>Complete approved payment</button>
+    <button id="check-status" hidden>Check payment status</button>
+    <button id="start-new" hidden class="secondary">Start another registration</button>
+    <button id="cancel" hidden class="secondary">Cancel unpaid registration</button>
+  </section>
+  <noscript>JavaScript is required for secure vendor registration.</noscript>
+</article>
+<script type="module" src="/booktest/booking.js"></script>
