@@ -243,7 +243,8 @@ def eol_allowed(name, known, generated=()):
     p = Path(name)
     if any(part in {'_tmp', '__pycache__'} for part in p.parts):
         return False
-    if name in TOOL_FILES:
+    # Manually authored root metadata: publish verbatim, never generate it.
+    if name == 'llms.txt' or name in TOOL_FILES:
         return True
     if any(part.startswith('.') or part.lower() in {'tmp', 'temp', 'local', 'scratch', 'vendor'} for part in p.parts):
         return name == '.gitignore'
@@ -284,7 +285,8 @@ def publish_paths(repo, target):
             owned |= safe_manifest_names(json.loads(git(repo, 'show', f'HEAD:{MANIFEST}')))
         removed_sources = {name for name in OBSOLETE_CHH_SOURCES & known
                            if not (repo / name).exists() and not (repo / name).is_symlink()}
-        return sorted(((owned | {MANIFEST}) & candidates) | removed_sources)
+        # Keep manual root metadata outside the generated/deletion manifest.
+        return sorted(((owned | {MANIFEST, 'llms.txt'}) & candidates) | removed_sources)
     generated = generated_eol_pages(repo)
     return sorted(n for n in candidates if eol_allowed(n, known, generated))
 
