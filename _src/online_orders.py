@@ -66,8 +66,12 @@ def make_plan(order,headers,rows,formulas,root=ROOT):
     if order['review']!='good':
         for key,header in FIELDS.items():put(header,customer.get(key,''))
         put('slug',new_slug)
-    if order.get('kind')!='page_change' and order['quote']['annual']:
-        raise RuntimeError('Annual approval blocked: Season Pass has no order lookup formula; no Planning cells will be overwritten.')
+    if order.get('kind')!='page_change':
+        if cell(row,idx['Season Pass']):raise RuntimeError('Season pass already occupied; no duplicate purchase')
+        if order['quote']['annual']:
+            source=raw if not new else (formulas[0] if formulas else [])
+            if not str(cell(source,idx['Season Pass'])).startswith('='):raise RuntimeError('Season Pass lookup formula missing; no Planning cells will be overwritten')
+            if any(cell(row,i) for h,i in idx.items() if re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',h)):raise RuntimeError('Existing dates make vendor ineligible for a season pass')
     if order.get('kind')!='page_change':
         for date in order['quote']['dates']:
             header=datetime.strptime(date,'%Y-%m-%d').strftime('%b-')+str(int(date[-2:]))
@@ -129,7 +133,7 @@ def review_orders(dry_run=False,interactive=False):
         order=item['order'];review=item['review'] or {}
         if review.get('state')=='rejected':
             if review.get('refundStatus') not in ('COMPLETED','PENDING','NOT_REQUIRED'):print('Refund needs manual review:',order['id'],review.get('refundStatus'));continue
-            if review.get('refundStatus')=='PENDING' and not dry_run:
+            if review.get('refundStatus')=='PENDING' and not dry_run and interactive:
                 bridge('refund',id=order['id'],confirmation='REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}")
             if not dry_run and not review.get('notices',{}).get('rejection'):bridge('send',id=order['id'],kind='rejection')
             continue
@@ -176,6 +180,7 @@ def apply_approval(order,review,planning):
                 if str(value).startswith('=') and cell(after_formulas[i],c)!=value:raise RuntimeError('Planning booking formula changed; stop publication')
         if order.get('kind')!='page_change':
             effective=planning.read();headers=effective[0];vendor=effective[review['plan']['row']-9]
+            if order['quote']['annual'] and not cell(vendor,headers.index('Season Pass')):raise RuntimeError('Season pass imported; formula result not visible yet. Resume next run.')
             for date in order['quote']['dates']:
                 header=datetime.strptime(date,'%Y-%m-%d').strftime('%b-')+str(int(date[-2:]))
                 if not cell(vendor,headers.index(header)):raise RuntimeError('Order imported; Planning formula result not visible yet. Resume next run; do not re-pay.')

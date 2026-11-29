@@ -30,11 +30,35 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(plan['updates'],[]);self.assertEqual(plan['files'],[])
         row[HEADERS.index('May-30')]='Shared'
         with self.assertRaisesRegex(RuntimeError,'already occupied'):orders.make_plan(order,HEADERS,[row],[row])
-    def test_season_pass_uses_authoritative_column(self):
-        order,row=fixture();order['quote']['annual']=True
-        with self.assertRaisesRegex(RuntimeError,'Annual approval blocked'):orders.make_plan(order,HEADERS,[row],[row])
+    def test_season_pass_uses_authoritative_column_and_preserves_formulas(self):
+        order,row=fixture();order['quote']['annual']=True;raw=row.copy();raw[HEADERS.index('Season Pass')]='=lookup()'
+        with self.assertRaisesRegex(RuntimeError,'ineligible'):orders.make_plan(order,HEADERS,[row],[raw])
         row[HEADERS.index('May-16')]=''
-        with self.assertRaisesRegex(RuntimeError,'Annual approval blocked'):orders.make_plan(order,HEADERS,[row],[row])
+        plan=orders.make_plan(order,HEADERS,[row],[raw]);self.assertEqual(plan['updates'],[])
+        row[HEADERS.index('Season Pass')]='Paid'
+        with self.assertRaisesRegex(RuntimeError,'already occupied'):orders.make_plan(order,HEADERS,[row],[raw])
+        row[HEADERS.index('Season Pass')]=''
+        with self.assertRaisesRegex(RuntimeError,'formula missing'):orders.make_plan(order,HEADERS,[row],[row])
+    def test_annual_application_requires_all_thirteen_date_results_before_success(self):
+        from datetime import date,timedelta
+        order,_=fixture();dates=[(date(2027,5,16)+timedelta(days=14*i)).isoformat() for i in range(13)]
+        order['quote'].update(annual=True,dates=dates)
+        headers=['Season Pass']+[(date.fromisoformat(d).strftime('%b-')+str(int(d[-2:]))) for d in dates]
+        raw=['=lookup()']*14;review={'state':'approved','version':1,'plan':{'schemaVersion':2,'row':10}}
+        for missing in [False,True]:
+            values=['Paid']*14
+            if missing:values[-1]=''
+            planning=MagicMock();planning.read.side_effect=[[headers,raw],[headers,raw],[headers,values]]
+            with patch.object(orders,'apply_files'),patch('approved_orders.apply'),patch.object(orders,'save') as save:
+                if missing:
+                    with self.assertRaisesRegex(RuntimeError,'formula result'):orders.apply_approval(order,review,planning)
+                    save.assert_not_called()
+                else:
+                    orders.apply_approval(order,review,planning);self.assertEqual(save.call_args.args[1]['state'],'applied')
+    def test_routine_processing_does_not_execute_pending_refunds(self):
+        order,_=fixture();review={'state':'rejected','refundStatus':'PENDING','notices':{'rejection':{'state':'accepted'}}}
+        with patch.object(orders,'finish_publication'),patch.object(orders,'bridge',return_value=[{'order':order,'review':review}]) as bridge:
+            orders.review_orders();self.assertEqual([c.args[0] for c in bridge.call_args_list],['list'])
     def test_page_only_changes_have_no_booking_updates_and_preserve_paragraphs(self):
         order,row=fixture();order.update(kind='page_change',review='edit')
         with tempfile.TemporaryDirectory() as d:

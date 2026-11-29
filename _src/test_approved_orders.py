@@ -38,9 +38,37 @@ class ApprovedOrdersTests(unittest.TestCase):
     self.assertEqual(req['copyPaste']['source']['endColumnIndex'],2)
    else:self.assertEqual(req['updateCells']['start']['sheetId'],42)
   planning.read.assert_not_called()
- def test_unpaid_and_unsupported_annual_never_import(self):
-  order,before,skus=self.fixture();order['quote']['annual']=True
-  with self.assertRaisesRegex(RuntimeError,'Season Pass'):import_plan(order,before,skus)
-  order['quote']['annual']=False;order['state']='awaiting_approval'
+ def annual_fixture(self):
+  from datetime import date,timedelta
+  order,before,skus=self.fixture()
+  dates=[(date(2027,5,16)+timedelta(days=14*i)).isoformat() for i in range(13)]
+  order['quote']={'annual':True,'dates':dates,'amountMinor':20000,'items':[{'label':'2027 season pass','amountMinor':20000}]}
+  skus={d:d.replace('-','')[2:] for d in dates};skus['annual']='27SEASON'
+  return order,before,skus
+ def test_annual_single_line_all_dates_and_idempotent_preserving_manual_orders(self):
+  order,before,skus=self.annual_fixture()
+  manual=['']*63;manual[2]='MANUAL';manual[3]='another@example.com';manual[6]='Paid';manual[41]='27SEASON'
+  before.append(manual.copy())
+  rows,updates,new,_=import_plan(order,before,skus)
+  self.assertEqual(len(new),1);r=rows[new[0]]
+  self.assertEqual(r[41],'27SEASON');self.assertEqual(r[6],'Paid');self.assertEqual(r[58],'200.00')
+  self.assertEqual(rows[1],manual);self.assertEqual(len(order['quote']['dates']),13)
+  self.assertEqual(import_plan(order,rows,skus)[1],{})
+ def test_existing_manual_pass_or_date_prevents_annual_duplicate(self):
+  for sku in ['27SEASON','270516','270516-vendor']:
+   order,before,skus=self.annual_fixture();manual=['']*63;manual[2]='MANUAL';manual[3]=order['customer']['email'];manual[6]='Paid';manual[41]=sku;before.append(manual)
+   with self.assertRaisesRegex(RuntimeError,'already occupied'):import_plan(order,before,skus)
+   self.assertEqual(before[-1],manual)
+ def test_existing_manual_pass_prevents_individual_purchase(self):
+  order,before,skus=self.fixture();skus['annual']='27SEASON'
+  manual=['']*63;manual[2]='MANUAL';manual[3]=order['customer']['email'];manual[6]='Paid';manual[41]='27SEASON';before.append(manual)
+  with self.assertRaisesRegex(RuntimeError,'already occupied'):import_plan(order,before,skus)
+ def test_annual_requires_full_season_and_correct_sku(self):
+  order,before,skus=self.annual_fixture();skus['annual']='26SEASON'
+  with self.assertRaisesRegex(RuntimeError,'13 configured'):import_plan(order,before,skus)
+  skus['annual']='27SEASON';order['quote']['dates'].pop()
+  with self.assertRaisesRegex(RuntimeError,'13 configured'):import_plan(order,before,skus)
+ def test_unpaid_never_imports(self):
+  order,before,skus=self.fixture();order['state']='awaiting_approval'
   with self.assertRaisesRegex(RuntimeError,'paid order'):import_plan(order,before,skus)
 if __name__=='__main__':unittest.main()

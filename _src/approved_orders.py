@@ -7,20 +7,25 @@ import paypal_orders
 def import_plan(order,before,skus):
     if order.get('kind')=='page_change':return before,{},[],[]
     if not order.get('captureId') or order.get('state')!='paid':raise RuntimeError('Verified paid order required')
-    if order['quote']['annual']:raise RuntimeError('Season Pass is manually maintained, not formula-driven. Annual approval needs an agreed existing-order mapping; no cells written.')
     oid='EOL-SANDBOX-'+order['id'];customer=order['customer'];q=order['quote']
     if any(len(r)>52 and r[52]==order['captureId'] and r[2]!=oid for r in before[1:]):raise RuntimeError('Capture already imported under another order; reconciliation required')
     existing=[r for r in before[1:] if len(r)>2 and r[2]==oid]
-    expected={skus[d] for d in q['dates']}
+    event_skus={v for k,v in skus.items() if k!='annual'}
+    if q['annual'] and (skus.get('annual')!='27SEASON' or len(event_skus)!=13 or set(q['dates'])!=set(skus)-{'annual'}):raise RuntimeError('Season pass must cover all 13 configured dates with the 27SEASON SKU')
+    expected={skus['annual']} if q['annual'] else {skus[d] for d in q['dates']}
+    for row in before[1:]:
+        if len(row)<=41 or row[2]==oid or str(row[3]).strip().casefold()!=customer['email'].strip().casefold() or not row[6]:continue
+        sku=str(row[41]).split('-')[0]
+        if sku==skus.get('annual') or sku in (event_skus if q['annual'] else expected):raise RuntimeError('Purchase already occupied by an existing order; no duplicate import attempted')
     if existing:
         if len(existing)!=len(expected) or {r[41] for r in existing}!=expected:raise RuntimeError('Existing EOL order lines disagree; no duplicate import attempted')
         if any(r[3]!=customer['email'] or r[6]!='Paid' or len(r)<=52 or r[52]!=order['captureId'] for r in existing):raise RuntimeError('Existing EOL payment identity conflicts')
     primary=[];items=[]
     when=datetime.fromtimestamp(order['createdAt']/1000,ZoneInfo('America/Chicago'))
     total=f"{q['amountMinor']/100:.2f}"
-    for item in q['items']:
-        date=item['date'];sku=skus[date];amount=f"{item['amountMinor']/100:.2f}"
-        title='Edge of Liberty Craft Fair '+datetime.strptime(date,'%Y-%m-%d').strftime('%b %d, %Y')
+    for item in ([{'amountMinor':q['amountMinor']}] if q['annual'] else q['items']):
+        sku=skus['annual'] if q['annual'] else skus[item['date']];amount=f"{item['amountMinor']/100:.2f}"
+        title='Edge of Liberty 2027 Season Pass' if q['annual'] else 'Edge of Liberty Craft Fair '+datetime.strptime(item['date'],'%Y-%m-%d').strftime('%b %d, %Y')
         primary.append([oid,customer['email'],when.date().isoformat(),'Paid',customer.get('contactName',''),customer.get('phone',''),title,sku,'1',amount,amount,total,total,'Approved EOL Sandbox registration '+order['id'],'PayPal Sandbox','', '', ''])
         items.append(dict(sku=sku,title=title,item_id=sku,unit=amount,qty='1',total=amount))
     # Same exact invoice/SKU matching, preservation and payment enrichment logic
@@ -39,8 +44,8 @@ def apply(planning,order):
     if order.get('kind')=='page_change':return
     sheets=planning.client.spreadsheets();book=planning.book
     read=lambda area:sheets.values().get(spreadsheetId=book,range=area,valueRenderOption='FORMULA').execute(num_retries=0).get('values',[])
-    keys=sheets.values().get(spreadsheetId=book,range="'2027 Craft Fair Planning'!R8:AD9",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
-    skus={datetime.strptime(h+'-2027','%b-%d-%Y').date().isoformat():str(k) for k,h in zip(keys[0],keys[1])}
+    keys=sheets.values().get(spreadsheetId=book,range="'2027 Craft Fair Planning'!R8:AE9",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
+    skus={('annual' if h=='Season Pass' else datetime.strptime(h+'-2027','%b-%d-%Y').date().isoformat()):str(k) for k,h in zip(keys[0],keys[1])}
     area="'DOWNLOAD orders'!A1:BK";before=read(area)
     if before[0][49:63]!=paypal_orders.HEADERS:raise RuntimeError('DOWNLOAD orders payment schema changed')
     planned,updates,new,_=import_plan(order,before,skus)
