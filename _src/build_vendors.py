@@ -275,6 +275,10 @@ for v in regular_vendors:
             )
             f.write(f'<p class="vendor-lead">{lead}</p>\n')
 
+        products_path=os.path.join(ROOT,slug,'products.txt')
+        if os.path.isfile(products_path):
+            products=open(products_path,encoding='utf-8').read()
+            if products.strip():f.write('<h2>Products and services</h2>'+render_markdownish(products))
         # Vendor's own write-up (only when it adds copy beyond the one-line description)
         if file_text and file_text.strip() != short_desc:
             f.write(render_markdownish(file_text))

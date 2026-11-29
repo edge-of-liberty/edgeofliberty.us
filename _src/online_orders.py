@@ -1,0 +1,199 @@
+"""Private organizer review integrated with process_orders.sh and build.sh.
+No public admin endpoint. Decisions require the operator at a terminal.
+"""
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from datetime import datetime
+from vendor_identity import load as aliases_load, canonical, rename, PATTERN
+ROOT=Path(__file__).resolve().parents[1]
+TAB='2027 Craft Fair Planning'
+SID=514124464
+FIELDS={'name':'Company','contactName':'order name','phone':'order phone','shortDescription':'Short Description','website':'Website','store':'Store','facebook':'Facebook','instagram':'Instagram','youtube':'Youtube','tiktok':'TikTok','publicEmail':'Public email','publicPhone':'Public phone'}
+
+def bridge(action,**values):
+    repo=Path(os.environ.get('BCF_PLATFORM_REPO',str(Path.home()/'BCF/bcf-platform')))
+    result=subprocess.run(['node',str(repo/'services/booking/organizer-cli.js')],input=json.dumps(dict(action=action,**values)),capture_output=True,text=True)
+    if result.returncode:raise RuntimeError('Organizer operation stopped: '+result.stderr.strip())
+    return json.loads(result.stdout)
+
+def save(order,review):
+    return bridge('save',id=order['id'],version=review.get('version',0),value=review)
+
+def col(index):
+    result=''
+    while index:index,rem=divmod(index-1,26);result=chr(65+rem)+result
+    return result
+
+def cell(row,index):return row[index] if index<len(row) else ''
+
+def slugify(name):
+    import unicodedata
+    return re.sub('[^a-z0-9]+','-',unicodedata.normalize('NFKD',name).encode('ascii','ignore').decode().lower().replace('&','')).strip('-')
+
+def make_plan(order,headers,rows,formulas,root=ROOT):
+    """Only selected cells change. Private identity is verified Order Email."""
+    customer=order['customer'];email=customer['email'].casefold();idx={h:i for i,h in enumerate(headers)}
+    for h in ['Company','order email','Season Pass','slug','Type',*FIELDS.values()]:
+        if h not in idx:raise RuntimeError('Missing Planning header: '+h)
+    matches=[i for i,r in enumerate(rows) if str(cell(r,idx['order email'])).strip().casefold()==email]
+    if len(matches)>1:raise RuntimeError('Order Email matches multiple vendors; resolve identity before approval')
+    new=not matches
+    if new and order.get('returning'):raise RuntimeError('Established vendor record missing; do not create a duplicate')
+    row_index=matches[0] if matches else len(rows)
+    row=rows[row_index] if not new else []
+    raw=formulas[row_index] if not new and row_index<len(formulas) else []
+    old_slug=str(cell(row,idx['slug'])) if not new else None
+    if old_slug and not PATTERN.fullmatch(old_slug):raise RuntimeError('Existing slug is invalid')
+    proposed=customer['name'] if order['review']!='good' else str(cell(row,idx['Company']))
+    new_slug=slugify(proposed) if new or proposed!=cell(row,idx['Company']) else old_slug
+    if not new_slug or (new_slug!=old_slug and ((Path(root)/new_slug).exists() or new_slug in aliases_load(root))):raise RuntimeError('Proposed vendor URL conflicts with an existing page')
+    other=[str(cell(r,idx['slug'])) for i,r in enumerate(rows) if i!=row_index]
+    if new_slug in other:raise RuntimeError('Proposed vendor URL already belongs to another vendor')
+    updates=[]
+    def put(header,value):
+        column=idx[header];before=cell(raw,column)
+        if before!=value:updates.append({'column':column,'header':header,'before':before,'after':value})
+    if new:put('order email',customer['email'])
+    if order['review']!='good':
+        for key,header in FIELDS.items():put(header,customer.get(key,''))
+        put('slug',new_slug)
+    if order.get('kind')!='page_change':
+        if order['quote']['annual']:
+            occupied=[h for h in headers if re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',str(h)) and cell(row,idx[h])]
+            if cell(row,idx['Season Pass']) or occupied:raise RuntimeError('Season-pass conflict: Planning changed; review manually')
+            put('Season Pass','Paid')
+        else:
+            if cell(row,idx['Season Pass']):raise RuntimeError('Vendor now has a season pass; review manually')
+            for date in order['quote']['dates']:
+                header=datetime.strptime(date,'%Y-%m-%d').strftime('%b-')+str(int(date[-2:]))
+                if header not in idx:raise RuntimeError('Requested date missing in Planning')
+                if cell(row,idx[header]):raise RuntimeError('Requested date is already occupied in Planning: '+date)
+                put(header,'Paid')
+    files=[]
+    if order['review']!='good':
+        for key,filename in [('description','description.txt'),('products','products.txt')]:
+            source=Path(root)/(old_slug or new_slug)/filename
+            before=source.read_text() if source.exists() else None
+            after=customer.get(key,'')
+            if before!=after:files.append({'filename':filename,'before':before,'after':after})
+    return dict(row=row_index+10,orderEmail=customer['email'],emailColumn=idx['order email'],new=new,oldSlug=old_slug,slug=new_slug,businessName=proposed,updates=updates,files=files)
+
+class Planning:
+    def __init__(self):
+        from order_email_review import clients
+        from google_sheets import load_config
+        self.config=load_config();_,self.client=clients(self.config);self.book=self.config['spreadsheet_id']
+    def read(self,mode='FORMATTED_VALUE'):
+        return self.client.spreadsheets().values().get(spreadsheetId=self.book,range=f"'{TAB}'!A9:AQ",valueRenderOption=mode).execute(num_retries=0).get('values',[])
+    def apply(self,plan):
+        data=self.read('FORMULA');row=plan['row'];existing=data[row-9] if len(data)>row-9 else []
+        if existing and str(cell(existing,plan['emailColumn'])).strip().casefold()!=plan['orderEmail'].casefold():raise RuntimeError('Planning row identity changed; no write attempted')
+        # Every cell must still equal its approved preimage or intended result.
+        for item in plan['updates']:
+            if cell(existing,item['column']) not in (item['before'],item['after']):raise RuntimeError('Planning changed after approval: '+item['header'])
+        requests=[]
+        if plan['new'] and not existing:
+            props=self.client.spreadsheets().get(spreadsheetId=self.book,fields='sheets(properties)').execute(num_retries=0)['sheets']
+            prop=next(x['properties'] for x in props if x['properties']['sheetId']==SID)
+            if row>prop['gridProperties']['rowCount']:requests.append({'appendDimension':{'sheetId':SID,'dimension':'ROWS','length':row-prop['gridProperties']['rowCount']}})
+            # Copy formulas only, one formula cell at a time; never vendor values.
+            for i,value in enumerate(data[1]):
+                if isinstance(value,str) and value.startswith('=') and i not in {u['column'] for u in plan['updates']}:
+                    requests.append({'copyPaste':{'source':{'sheetId':SID,'startRowIndex':9,'endRowIndex':10,'startColumnIndex':i,'endColumnIndex':i+1},'destination':{'sheetId':SID,'startRowIndex':row-1,'endRowIndex':row,'startColumnIndex':i,'endColumnIndex':i+1},'pasteType':'PASTE_FORMULA'}})
+        for item in plan['updates']:
+            if cell(existing,item['column'])==item['after']:continue
+            requests.append({'updateCells':{'start':{'sheetId':SID,'rowIndex':row-1,'columnIndex':item['column']},'rows':[{'values':[{'userEnteredValue':{'stringValue':item['after']}}]}],'fields':'userEnteredValue'}})
+        if requests:self.client.spreadsheets().batchUpdate(spreadsheetId=self.book,body={'requests':requests}).execute(num_retries=0)
+        after=self.read('FORMULA');actual=after[row-9]
+        if any(cell(actual,u['column'])!=u['after'] for u in plan['updates']):raise RuntimeError('Spreadsheet write not verified; resume review before building')
+
+def apply_files(plan,root=ROOT):
+    root=Path(root);old=plan['oldSlug'];new=plan['slug']
+    if old and old!=new and canonical(old,aliases_load(root))!=new:rename(root,old,new)
+    (root/new).mkdir(exist_ok=True)
+    for item in plan['files']:
+        path=root/new/item['filename'];current=path.read_text() if path.exists() else None
+        if current not in (item['before'],item['after']):raise RuntimeError('Page content changed after approval: '+item['filename'])
+        if current!=item['after']:
+            temp=path.with_suffix('.tmp');temp.write_text(item['after']);temp.replace(path)
+
+def review_orders(dry_run=False):
+    if not dry_run:finish_publication()
+    pending=bridge('list');planning=None
+    for item in pending:
+        order=item['order'];review=item['review'] or {}
+        if review.get('state')=='rejected':
+            if review.get('refundStatus') not in ('COMPLETED','PENDING','NOT_REQUIRED'):print('Refund needs manual review:',order['id'],review.get('refundStatus'));continue
+            if review.get('refundStatus')=='PENDING' and not dry_run:
+                bridge('refund',id=order['id'],confirmation='REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}")
+            if not dry_run and not review.get('notices',{}).get('rejection'):bridge('send',id=order['id'],kind='rejection')
+            continue
+        if review.get('state') in ('applied','published','rejected','awaiting_publication'):continue
+        print(f"\nSANDBOX {order['customer']['name']} — {order['customer']['email']}\n${order['quote']['amountMinor']/100:.2f}; capture {order.get('captureId','No payment — page only')}\nRequested: {', '.join(order['quote']['dates']) or 'Page changes only'}\nOrder {order['id']}")
+        if dry_run or not sys.stdin.isatty():print('Pending organizer review; use an interactive terminal to decide.');continue
+        if review.get('state')=='refund_requested':
+            print('Refund response uncertain. Re-enter explicit refund confirmation to reconcile; no approval permitted.')
+            confirmation=input('Type REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}"+' or Enter to leave pending: ')
+            if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
+            continue
+        if not review:
+            choice=input('[a] Preview approval, [r] Reject & refund, [Enter] Leave pending: ').strip().lower()
+            if choice=='r':
+                if order.get('kind')=='page_change':
+                    confirmation=input('Type REJECT '+order['id']+' to decline page changes: ')
+                    if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
+                    continue
+                confirmation=input('Confirm vendor, amount, capture and dates above. Type REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}"+': ')
+                if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
+                continue
+            if choice!='a':continue
+            planning=planning or Planning();formatted=planning.read();raw=planning.read('FORMULA')
+            plan=make_plan(order,formatted[0],formatted[1:],raw[1:])
+            print('Vendor page:',plan['oldSlug'],'→',plan['slug'])
+            for change in plan['updates']+plan['files']:print(f"{change.get('header',change.get('filename'))}:\n  Previous: {change['before']}\n  Proposed: {change['after']}")
+            if input('Type APPROVE to accept these exact changes: ')!='APPROVE':continue
+            review=save(order,dict(state='approved',plan=plan,businessName=plan['businessName'],pageUrl='https://www.edgeofliberty.us/'+plan['slug']+'/'))
+        planning=planning or Planning();planning.apply(review['plan']);apply_files(review['plan'])
+        review['state']='applied';save(order,review)
+        print('Approved changes applied. Run the normal build to publish and verify before final email.')
+
+def stage_publication(root=ROOT):
+    for item in bridge('list'):
+        review=item['review'];order=item['order']
+        if review and review.get('state')=='approved':raise RuntimeError('Approved order application incomplete; resume process_orders.sh before publishing')
+        if not review or review.get('state') not in ('applied','awaiting_publication'):continue
+        path=Path(root)/review['plan']['slug']/'index.html'
+        if not path.is_file():raise RuntimeError('Approved vendor page not generated')
+        marker=hashlib.sha256(json.dumps(review['plan'],sort_keys=True).encode()).hexdigest()
+        content=path.read_text();tag='<!-- eol-approved:'+marker+' -->'
+        if tag not in content:path.write_text(content+'\n'+tag+'\n')
+        if review.get('marker')!=marker:review['marker']=marker;save(order,review)
+
+def publication_requested(snapshot_version):
+    for item in bridge('list'):
+        review=item['review']
+        if review and review.get('state')=='applied' and review.get('marker'):
+            review.update(state='awaiting_publication',snapshotVersion=snapshot_version);save(item['order'],review)
+    finish_publication()
+
+def finish_publication():
+    for item in bridge('list'):
+        review=item['review'];order=item['order']
+        if not review:continue
+        if review.get('state')=='awaiting_publication':
+            response=subprocess.run(['curl','--max-time','15','-fsS',review['pageUrl']],capture_output=True,text=True)
+            if response.returncode or '<!-- eol-approved:'+review['marker']+' -->' not in response.stdout:
+                print('Page publication pending; final email retained for the next normal run.');continue
+            review['state']='published';review=save(order,review)
+        if review.get('state')=='published' and not review.get('notices',{}).get('publication'):
+            bridge('send',id=order['id'],kind='publication')
+
+if __name__=='__main__':
+    try:review_orders('--dry-run' in sys.argv)
+    except Exception as error:print('Online order processing stopped: '+str(error),file=sys.stderr);raise SystemExit(1)

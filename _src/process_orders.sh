@@ -7,6 +7,8 @@ if [[ ! -x "$PYTHON" ]]; then
   exit 1
 fi
 if [[ "$(uname -s)" == Darwin ]] && [[ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then
-  exec /usr/bin/arch -arm64 "$PYTHON" -B "$ROOT/_src/import_gmail_orders.py" "$@"
+  /usr/bin/arch -arm64 "$PYTHON" -B "$ROOT/_src/import_gmail_orders.py" "$@"
+  exec /usr/bin/arch -arm64 "$PYTHON" -B "$ROOT/_src/online_orders.py" "$@"
 fi
-exec "$PYTHON" -B "$ROOT/_src/import_gmail_orders.py" "$@"
+"$PYTHON" -B "$ROOT/_src/import_gmail_orders.py" "$@"
+exec "$PYTHON" -B "$ROOT/_src/online_orders.py" "$@"

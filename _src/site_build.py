@@ -29,6 +29,7 @@ OBSOLETE_CHH_SOURCES = {
     *{f'{slug}/rentedUntil.txt' for slug in ('blue', 'green', 'purple', 'teal')},
 }
 TOOL_FILES = {
+    '_src/online_orders.py', '_src/vendor_identity.py', '_src/test_online_orders.py', '_src/process_orders.sh',
     '_src/build.sh', '_src/build_chh.py', '_src/build_dates.py', '_src/build_home.py',
     '_src/build_permits.py', '_src/build_vendors.py', '_src/parse_csv.py',
     '_src/render_markdownish.py', '_src/chh_output.py', '_src/site_build.py',
@@ -119,6 +120,10 @@ def build_eol(as_of):
         for name in ('vendors', 'dates', 'home', 'chh', 'permits'):
             build_component(name, as_of, snapshot, year)
         prepare_booking_snapshot(snapshot.with_name('booking-planning-2027.csv'))
+    from vendor_identity import redirects
+    redirects(ROOT)
+    from online_orders import stage_publication
+    stage_publication(ROOT)
     # Preserve existing public routes and add every generated nested CHH page.
     paths = {p for p in tracked(ROOT) if p.endswith('.html') and not p.startswith(('_', '.'))}
     paths.update(p.relative_to(ROOT).as_posix() for p in (ROOT / 'chh').glob('*/index.html'))
@@ -273,7 +278,7 @@ def eol_allowed(name, known, generated=()):
     asset_dir = site_dir in {'images', 'css', 'proof', 'post2'}
     if not (established or authored or asset_dir):
         return False
-    return p.suffix.lower() in WEB_EXTS or p.name in {'description.txt', 'blurb.txt', 'rentedUntil.txt', 'kitchenStock.txt'}
+    return p.suffix.lower() in WEB_EXTS or p.name in {'description.txt', 'products.txt', 'blurb.txt', 'rentedUntil.txt', 'kitchenStock.txt'}
 
 
 def publish_paths(repo, target):
@@ -327,6 +332,8 @@ def publish_booking_snapshot():
         '--snapshot',repo/'services/booking/private/eol-vendors.json',
         '--website-commit',git(ROOT,'rev-parse','HEAD').strip(),cwd=repo,capture=True)
     result=json.loads(receipt.stdout)
+    from online_orders import publication_requested
+    publication_requested(result['version'])
     print(f"[OK] Booking snapshot published and read-back verified: {result['version'][:12]} ({result['vendors']} vendors); no Lambda redeployment")
 
 

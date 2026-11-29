@@ -31,6 +31,6 @@ class BookingPublicationTests(unittest.TestCase):
   calls=[]
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);source=root/'website-planning.json';source.write_text('{}')
-   with patch.object(build,'ROOT',root),patch.object(build,'planning_snapshot',return_value=contextlib.nullcontext((source,'dual'))),patch.object(build,'build_legacy_links'),patch.object(build,'build_component',side_effect=lambda name,*a:calls.append(name)),patch.object(build,'prepare_booking_snapshot',side_effect=lambda csv:calls.append(csv.name)),patch.object(build,'tracked',return_value=set()),patch.object(build,'write_sitemap'):
+   with patch.object(build,'ROOT',root),patch.object(build,'planning_snapshot',return_value=contextlib.nullcontext((source,'dual'))),patch.object(build,'build_legacy_links'),patch.object(build,'build_component',side_effect=lambda name,*a:calls.append(name)),patch.object(build,'prepare_booking_snapshot',side_effect=lambda csv:calls.append(csv.name)),patch.object(build,'tracked',return_value=set()),patch.object(build,'write_sitemap'),patch('online_orders.stage_publication'):
     build.build_eol('2026-11-28')
    self.assertEqual(calls[-1],'booking-planning-2027.csv');self.assertLess(calls.index('vendors'),len(calls)-1)

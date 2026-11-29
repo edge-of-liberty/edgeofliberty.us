@@ -1,0 +1,76 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch,MagicMock
+import online_orders as orders
+from vendor_identity import rename,redirects,load,canonical
+from dual_year_planning import merge
+HEADERS=list(dict.fromkeys(['Company','order email','Season Pass','slug','Type',*orders.FIELDS.values(),'May-16','May-30']))
+def fixture():
+    order={'id':'a'*48,'customer':{'name':'Original','email':'vendor@example.com','description':'New\n\nParagraph','products':'Goods'},'review':'good','returning':True,'quote':{'annual':False,'dates':['2027-05-30'],'amountMinor':2500}}
+    row=['']*len(HEADERS)
+    for key,value in {'Company':'Original','order email':'vendor@example.com','slug':'original','May-16':'Paid'}.items():row[HEADERS.index(key)]=value
+    return order,row
+class ReviewTests(unittest.TestCase):
+    def test_new_vendor_plan_uses_verified_email_and_no_legacy_records(self):
+        order,_=fixture();order.update(returning=False,review='new')
+        plan=orders.make_plan(order,HEADERS,[],[])
+        self.assertTrue(plan['new']);self.assertEqual(plan['row'],10)
+        values={u['header']:u['after'] for u in plan['updates']}
+        self.assertEqual(values['order email'],'vendor@example.com');self.assertEqual(values['May-30'],'Paid')
+        self.assertNotIn('May-16',values)
+    def test_failed_application_blocks_publication(self):
+        order,_=fixture()
+        with patch.object(orders,'bridge',return_value=[{'order':order,'review':{'state':'approved'}}]):
+            with self.assertRaisesRegex(RuntimeError,'incomplete'):orders.stage_publication()
+    def test_individual_preserves_existing_dates_and_good_profile(self):
+        order,row=fixture();plan=orders.make_plan(order,HEADERS,[row],[row])
+        self.assertEqual([(x['header'],x['after']) for x in plan['updates']],[('May-30','Paid')]);self.assertEqual(plan['files'],[])
+        row[HEADERS.index('May-30')]='Shared'
+        with self.assertRaisesRegex(RuntimeError,'already occupied'):orders.make_plan(order,HEADERS,[row],[row])
+    def test_season_pass_uses_authoritative_column(self):
+        order,row=fixture();order['quote']['annual']=True
+        with self.assertRaisesRegex(RuntimeError,'Season-pass conflict'):orders.make_plan(order,HEADERS,[row],[row])
+        row[HEADERS.index('May-16')]=''
+        plan=orders.make_plan(order,HEADERS,[row],[row]);self.assertEqual([u['header'] for u in plan['updates']],['Season Pass'])
+    def test_page_only_changes_have_no_booking_updates_and_preserve_paragraphs(self):
+        order,row=fixture();order.update(kind='page_change',review='edit')
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'_data').mkdir()
+            plan=orders.make_plan(order,HEADERS,[row],[row],root)
+            self.assertFalse(any(u['header'].startswith('May-') for u in plan['updates']))
+            orders.apply_files(plan,root);orders.apply_files(plan,root)
+            self.assertEqual((root/'original/description.txt').read_text(),'New\n\nParagraph')
+    def test_failed_sheet_write_is_resumable_and_never_marks_applied(self):
+        order,row=fixture();plan=orders.make_plan(order,HEADERS,[row],[row]);planning=orders.Planning.__new__(orders.Planning)
+        planning.book='mock';planning.client=MagicMock();planning.read=lambda mode:[HEADERS,row]
+        planning.client.spreadsheets().batchUpdate().execute.side_effect=RuntimeError('write failed')
+        with self.assertRaisesRegex(RuntimeError,'write failed'):planning.apply(plan)
+        after=row.copy();after[HEADERS.index('May-30')]='Paid';planning.read=lambda mode:[HEADERS,after]
+        planning.client.reset_mock();planning.apply(plan);planning.client.spreadsheets().batchUpdate.assert_not_called()
+    def test_delayed_publication_retains_email_without_polling(self):
+        order,_=fixture();review={'state':'awaiting_publication','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
+        with patch.object(orders,'bridge',return_value=[{'order':order,'review':review}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='old content')) as request:
+            orders.finish_publication();self.assertEqual(bridge.call_count,1);request.assert_called_once()
+    def test_publication_marker_required_before_final_mail(self):
+        order,_=fixture();review={'state':'awaiting_publication','version':2,'marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
+        with patch.object(orders,'bridge',side_effect=[[{'order':order,'review':review}],{**review,'state':'published'},{}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='<!-- eol-approved:abc -->')):
+            orders.finish_publication();self.assertEqual([c.args[0] for c in bridge.call_args_list],['list','save','send'])
+class RenameTests(unittest.TestCase):
+    def test_multiple_renames_preserve_content_and_redirects_across_rebuilds(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'_data').mkdir();(root/'first').mkdir();(root/'first/description.txt').write_text('Paragraph\n\nTwo')
+            rename(root,'first','second');rename(root,'second','third');redirects(root);redirects(root)
+            self.assertEqual(canonical('first',load(root)),'third')
+            for old in ['first','second']:
+                text=(root/old/'index.html').read_text();self.assertIn('window.location.replace("https://www.edgeofliberty.us/third/")',text);self.assertFalse((root/old/'description.txt').exists())
+            self.assertEqual((root/'third/description.txt').read_text(),'Paragraph\n\nTwo')
+    def test_historical_event_associations_use_current_name_and_url(self):
+        def season(name,slug,year):return {'vendors':[dict(name=name,slug=slug,type='',short_description=name,dates=[{'slug':str(year)}],participation={str(year):True})],'dates':{str(year):{'vendors':[dict(name=name,slug=slug,status='Paid')]}}}
+        a=season('Old','old',2026);b=season('New','new',2027)
+        data=merge([(2026,a),(2027,b)],{'old':'new'})
+        self.assertEqual(len(data['vendors']),1);self.assertEqual(len(data['vendors'][0]['dates']),2)
+        self.assertEqual(data['dates']['2026']['vendors'][0]['slug'],'new');self.assertEqual(data['vendors'][0]['name'],'New')
+if __name__=='__main__':unittest.main()

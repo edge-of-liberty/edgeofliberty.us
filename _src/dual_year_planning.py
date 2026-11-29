@@ -32,11 +32,14 @@ def validate_date_cells(headers, cells, year, title):
             raise SheetsError(f'{title}!{column_name(i+1)}9: underlying date must be {header}-{year}; got {serial!r}') from None
 
 
-def merge(seasons):
+def merge(seasons, aliases=None):
+    from vendor_identity import load, canonical
+    aliases=load() if aliases is None else aliases
     vendors = {}; dates = {}
     for year, data in seasons:
         seen = set()
         for v in data['vendors']:
+            v=dict(v,slug=canonical(v['slug'],aliases))
             slug = v['slug']
             if not slug or slug in seen:
                 raise SheetsError(f'{year}: duplicate or missing vendor slug: {slug!r}')
@@ -45,20 +48,20 @@ def merge(seasons):
                 vendors[slug] = dict(v, dates=list(v['dates']), participation=dict(v['participation']))
                 continue
             old = vendors[slug]
-            if old['name'] != v['name']:
-                raise SheetsError(f'Ambiguous vendor identity {slug}: {old["name"]!r} versus {v["name"]!r}')
-            if old['type'] != v['type']:
-                raise SheetsError(f'Type conflict for {v["name"]} ({slug}): {old["type"]!r} versus {v["type"]!r}')
-            # Established 2026 public metadata wins; fill only missing fields.
-            for key, value in v.items():
-                if key not in ('dates', 'participation') and not old.get(key):
-                    old[key] = value
+            # The approved current-season profile is authoritative, including
+            # intentional blank fields. Historical participation stays intact.
+            for key,value in v.items():
+                if key not in ('dates','participation'):old[key]=value
             old['participation'].update(v['participation'])
             old['dates'].extend(v['dates'])
         overlap = set(dates) & set(data['dates'])
         if overlap:
             raise SheetsError(f'Duplicate event dates: {sorted(overlap)}')
         dates.update(data['dates'])
+    for event in dates.values():
+        for vendor in event['vendors']:
+            vendor['slug']=canonical(vendor['slug'],aliases)
+            vendor['name']=vendors[vendor['slug']]['name']
     return {'vendors': list(vendors.values()), 'dates': dates, 'years': [2027, 2026]}
 
 
