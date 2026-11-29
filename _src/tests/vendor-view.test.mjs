@@ -24,3 +24,28 @@ test('shared customer page has accessible preview and no sandbox copy or edit ra
  assert.doesNotMatch(html,/type="radio"|PayPal Sandbox|SANDBOX TEST/);
  assert.match(html,/id="purchase-controls"/);assert.match(html,/id="confirmed-email"/);
 });
+
+const {confirmationView,registrationSession}=await load('vendor-view.js');
+test('page-only confirmation has no payment controls and a friendly title',()=>{
+ const view=confirmationView({state:'submitted',mode:'sandbox',quote:{amountMinor:0}});
+ assert.equal(view.pageOnly,true);assert.equal(view.payment,false);assert.equal(view.checkPayment,false);assert.equal(view.manage,true);
+ assert.equal(view.title,'Your page changes have been submitted for review.');
+});
+test('payment status appears for unresolved paid transactions only',()=>{
+ const result={mode:'sandbox',quote:{amountMinor:2500}};
+ assert.equal(confirmationView({...result,state:'awaiting_approval'}).checkPayment,true);
+ assert.equal(confirmationView({...result,state:'paid'}).checkPayment,false);
+ assert.equal(confirmationView({...result,state:'pending_capture',quote:{amountMinor:0}}).checkPayment,false);
+ assert.equal(confirmationView({...result,state:'awaiting_approval'}).manage,false);
+});
+test('manage registration discards saved authentication and requires verification again',()=>{
+ const values=new Map([['registration',JSON.stringify({token:'old',registration:'paid-order'})]]);
+ const storage={getItem:k=>values.get(k),removeItem:k=>values.delete(k)};
+ assert.equal(registrationSession(storage,'registration').token,'old');
+ assert.deepEqual(registrationSession(storage,'registration',true),{});
+ assert.deepEqual(registrationSession(storage,'registration'),{});
+ const html=readFileSync(new URL('../../booktest/index.html',import.meta.url),'utf8');
+ assert.doesNotMatch(html,/Start another registration|id="start-new"/);
+ assert.match(html,/href="\/">Return to The Edge of Liberty/);
+ assert.match(html,/href="\/booktest\/\?manage=1"/);
+});
