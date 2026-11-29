@@ -1,0 +1,8 @@
+// Presentation only: the API remains authoritative for availability and prices.
+export function vendorView(profile){
+ const count=profile.existing.dates.length;
+ return {canPurchase:!profile.existing.annual,status:profile.existing.annual?'Your full 2027 season is booked':profile.approvalPending?'Payment received · awaiting organizer approval':count?`${count} ${count===1?'date':'dates'} booked for 2027`:'Choose your place in the 2027 season'};
+}
+export function previewPath(value){
+ try{const url=new URL(value);return url.protocol==='https:'&&['www.edgeofliberty.us','edgeofliberty.us'].includes(url.hostname)&&/^\/[a-z0-9-]+\/$/.test(url.pathname)?url.pathname:null;}catch{return null;}
+}

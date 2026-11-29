@@ -2,7 +2,7 @@
 // enter our application state, requests, storage or logs.
 let sdkPromise;
 export function loadPayPal(config, document=globalThis.document){
- if(config.mode!=='sandbox'||!config.clientId||config.currency!=='USD')throw new Error('Sandbox card checkout is unavailable. No payment was taken.');
+ if(config.mode!=='sandbox'||!config.clientId||config.currency!=='USD')throw new Error('Card checkout is unavailable. No payment was taken.');
  if(!sdkPromise){
   sdkPromise=new Promise((resolve,reject)=>{
    const script=document.createElement('script');

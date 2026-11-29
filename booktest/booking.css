@@ -1,4 +1,4 @@
-#vendor-booking{max-width:860px;margin:1rem auto 3rem}#vendor-booking [hidden]{display:none!important}#vendor-booking label{display:block;margin:.8rem 0}#vendor-booking input:not([type=checkbox]):not([type=radio]),#vendor-booking textarea{display:block;width:100%;font:inherit;padding:.65rem;border:1px solid #687382;border-radius:6px}#vendor-booking textarea{min-height:6rem}#vendor-booking fieldset{margin:1.5rem 0;padding:1rem;border:1px solid var(--border);border-radius:var(--radius)}#vendor-booking legend{font-weight:700}#vendor-booking button{font:inherit;background:var(--accent);color:white;border:0;border-radius:6px;padding:.7rem 1.1rem;margin:.4rem .4rem .4rem 0;cursor:pointer}#vendor-booking button.secondary{background:#374151}#vendor-booking button:disabled{opacity:.55;cursor:not-allowed}#vendor-booking :focus-visible{outline:3px solid #111827;outline-offset:3px}#vendor-booking .date-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.4rem 1rem}#vendor-booking input:disabled+span{color:#5b6471}#vendor-booking input[type=checkbox],#vendor-booking input[type=radio]{width:1.15rem;height:1.15rem;margin-right:.5rem}#vendor-booking #notice{padding:1rem;background:#eaf1fd;border-left:4px solid var(--accent)}#vendor-booking .honeypot{position:absolute;left:-10000px}#vendor-booking #order-summary,#vendor-booking #result{padding:1.2rem;border:1px solid var(--border);border-radius:var(--radius);background:white}@media(max-width:500px){#vendor-booking button{width:100%}}
+#vendor-booking{max-width:1200px;margin:1rem auto 3rem}#vendor-booking [hidden]{display:none!important}#vendor-booking label{display:block;margin:.8rem 0}#vendor-booking input:not([type=checkbox]):not([type=radio]),#vendor-booking textarea{display:block;width:100%;font:inherit;padding:.65rem;border:1px solid #687382;border-radius:6px}#vendor-booking textarea{min-height:6rem}#vendor-booking fieldset{margin:1.5rem 0;padding:1rem;border:1px solid var(--border);border-radius:var(--radius)}#vendor-booking legend{font-weight:700}#vendor-booking button{font:inherit;background:var(--accent);color:white;border:0;border-radius:6px;padding:.7rem 1.1rem;margin:.4rem .4rem .4rem 0;cursor:pointer}#vendor-booking button.secondary{background:#374151}#vendor-booking button:disabled{opacity:.55;cursor:not-allowed}#vendor-booking :focus-visible{outline:3px solid #111827;outline-offset:3px}#vendor-booking .date-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.4rem 1rem}#vendor-booking input:disabled+span{color:#5b6471}#vendor-booking input[type=checkbox],#vendor-booking input[type=radio]{width:1.15rem;height:1.15rem;margin-right:.5rem}#vendor-booking #notice{padding:1rem;background:#eaf1fd;border-left:4px solid var(--accent)}#vendor-booking .honeypot{position:absolute;left:-10000px}#vendor-booking #order-summary,#vendor-booking #result{padding:1.2rem;border:1px solid var(--border);border-radius:var(--radius);background:white}@media(max-width:500px){#vendor-booking button{width:100%}}
 /* Consistent form rhythm, scoped to vendor registration. */
 #vendor-booking form{margin:1.25rem 0 1.75rem}
 #vendor-booking form>label,#vendor-booking #questionnaire>label{margin:0 0 1rem}
@@ -7,7 +7,7 @@
 #vendor-booking #email-form button,#vendor-booking #code-form button{margin:0}
 #vendor-booking .profile-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem}
 #vendor-booking .field-help{margin:-.6rem 0 1rem;color:#4b5563;font-size:.95rem}
-#vendor-booking textarea[name=description]{min-height:18rem;white-space:pre-wrap}
+#vendor-booking textarea[name=description]{min-height:8rem;white-space:pre-wrap}
 #vendor-booking #photo-help{margin:1rem 0}
 @media(max-width:600px){#vendor-booking .profile-links{grid-template-columns:1fr}#vendor-booking #email-form,#vendor-booking #code-form{padding:.85rem}}
 
@@ -17,3 +17,20 @@
 #vendor-booking #pay{min-width:180px;font-weight:700}
 #vendor-booking #paypal-alternative{border-top:1px solid var(--border);margin-top:1.2rem;padding-top:.6rem}
 @media(max-width:360px){#vendor-booking .card-row{grid-template-columns:1fr}}
+
+#vendor-booking .booking-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;align-items:start}
+#vendor-booking .booking-layout:has(.page-preview:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#vendor-booking .booking-controls{min-width:0}#vendor-booking .booking-status{background:#eef5ed;border:1px solid #b9d2b5;border-radius:10px;padding:1rem;margin-bottom:1rem}
+#vendor-booking .booking-status strong{font-size:1.15rem}#vendor-booking #confirmed-email{margin:.35rem 0;overflow-wrap:anywhere}
+#vendor-booking .booked-dates{display:flex;flex-wrap:wrap;gap:.4rem}#vendor-booking .booked-dates span{font-size:.9rem;padding:.2rem .5rem;background:white;border-radius:5px}
+#vendor-booking .intent-actions{display:flex;flex-wrap:wrap;gap:.4rem}#vendor-booking .intent-actions button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
+#vendor-booking button.text-button{background:transparent;color:var(--accent);text-decoration:underline;padding:.5rem 0}
+#vendor-booking .date-grid label{display:flex;align-items:center;gap:.35rem;border:1px solid var(--border);border-radius:6px;padding:.6rem;margin:0;min-height:44px}
+#vendor-booking .date-grid label:has(:checked){background:#eef5ed;border-color:#67955d}#vendor-booking .date-grid label.booked{background:#f0f2f3;font-size:.9rem;color:#4b5563}
+#vendor-booking .page-preview{position:sticky;top:1rem;padding:1rem;border:1px solid var(--border);border-radius:10px;background:white;min-width:0}
+#vendor-booking .preview-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem}#vendor-booking .preview-heading h2{font-size:1.2rem;margin:0}
+#vendor-booking #vendor-frame{width:100%;height:70vh;min-height:360px;border:1px solid var(--border);background:white}
+#vendor-booking .page-preview .field-help{margin:.75rem 0 0}#vendor-booking #questionnaire{margin:1rem 0}
+@media(max-width:800px){#vendor-booking .booking-layout:has(.page-preview:not([hidden])){grid-template-columns:1fr}#vendor-booking .page-preview{position:static;grid-row:1}#vendor-booking #vendor-frame{height:60vh}#vendor-booking .intent-actions button{flex:1}#vendor-booking .profile-links{grid-template-columns:1fr}}
+
+main:has(#vendor-booking){max-width:1280px;padding-top:1.5rem}#vendor-booking #notice{margin-bottom:1rem}#vendor-booking fieldset{margin:1rem 0}

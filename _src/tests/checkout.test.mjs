@@ -40,5 +40,5 @@ test('hosted fields validate before submit; name only is passed; ineligibility h
  valid=true;await checkout.submit();assert.deepEqual(submitted,{name:'Test Vendor'});
  assert.deepEqual(rendered,['#card-number','#card-expiry','#card-cvv']);await checkout.close();assert.equal(closed,4);
  fields.isEligible=()=>false;await assert.rejects(mountCheckout({sdk,callbacks:fixture().callbacks}),/unavailable/);
- assert.throws(()=>loadPayPal({mode:'live',clientId:'fixture',currency:'USD'}),/Sandbox/);
+ assert.throws(()=>loadPayPal({mode:'live',clientId:'fixture',currency:'USD'}),/Card checkout/);
 });

@@ -8,16 +8,16 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
   <h1>Your place at the fair</h1>
   <p>Join the Edge of Liberty vendor family for 2027. Choose a season pass or individual Sundays.</p>
   <p id="notice" role="status" aria-live="polite">Start with the email address used for your vendor orders.</p>
-  <p role="note"><strong>PayPal Sandbox testing:</strong> verification and confirmation emails are real. Payments are simulated by PayPal Sandbox; use a PayPal Sandbox test card (never your real card), or a Sandbox buyer account for the optional PayPal button. These test registrations do not update the planning spreadsheet.</p>
   <details id="sandbox-access" hidden>
-    <summary>Controlled Sandbox testing</summary>
-    <p>Approved testers only. Email messages are real; PayPal Sandbox payments are test transactions. No Live payments are enabled by this access key.</p>
-    <label>Private Sandbox access key <input id="sandbox-key" type="password" autocomplete="off"></label>
-    <p>The key is kept in this browser tab for the PayPal return. Use “Clear test access” when finished.</p>
-    <button id="clear-sandbox" type="button">Clear test access</button>
+    <summary>Private access</summary>
+    <p>Enter your access key if provided by the organizer.</p>
+    <label>Access key <input id="sandbox-key" type="password" autocomplete="off"></label>
+    <p>The key is kept in this browser tab for the PayPal return. Use “Clear access” when finished.</p>
+    <button id="clear-sandbox" type="button">Clear access</button>
   </details>
+  <div class="booking-layout"><div class="booking-controls">
   <form id="email-form">
-    <label>Order email <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <label>Your email address <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
     <label class="honeypot" aria-hidden="true">Leave this blank <input name="website" tabindex="-1" autocomplete="off"></label>
     <button>Send verification code</button>
   </form>
@@ -27,19 +27,28 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
   </form>
   <form id="registration-form" hidden>
     <h2 id="welcome">Tell us about your business</h2>
-    <p id="vendor-page" hidden><a target="_blank" rel="noopener">Review your existing vendor page</a></p>
-    <fieldset id="review-options" hidden>
-      <legend>Your vendor page</legend>
-      <label><input type="radio" name="review" value="good" checked> Everything looks good</label>
-      <label><input type="radio" name="review" value="edit"> Edit my page</label>
-    </fieldset>
+    <section class="booking-status" aria-label="Your booking status">
+      <strong id="booking-status"></strong><p id="confirmed-email"></p>
+      <div id="booked-dates" class="booked-dates"></div>
+    </section>
+    <p id="page-unavailable" hidden>Your vendor page is not published yet. You can still send us your updates.</p>
+    <div id="vendor-actions" hidden>
+      <button id="vendor-page" type="button" class="secondary" hidden aria-controls="page-preview" aria-expanded="false">Review your existing vendor page</button>
+      <div class="intent-actions" aria-label="What would you like to do?">
+        <button id="choose-booking" type="button" aria-pressed="true">Book dates</button>
+        <button id="choose-page" type="button" class="secondary" aria-pressed="false">Update my vendor page</button>
+      </div>
+      <button id="edit-profile" type="button" class="text-button" aria-expanded="false" aria-controls="questionnaire">Edit business information with this booking</button>
+    </div>
+    <input type="hidden" name="review" value="good">
+    <input type="checkbox" name="pageOnly" hidden>
     <div id="questionnaire">
       <label>Business name <input name="name" required maxlength="160" autocomplete="organization"></label>
       <label>Contact name <input name="contactName" maxlength="100" autocomplete="name"></label>
       <label>Contact phone <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
       <label>Short description <textarea name="shortDescription" rows="2" aria-describedby="short-description-help"></textarea></label>
-      <p id="short-description-help" class="field-help">A brief summary for shoutouts and SEO metadata.</p>
-      <label>Full business description <textarea name="description" rows="12"></textarea></label>
+      <p id="short-description-help" class="field-help">A short introduction to your business.</p>
+      <label>Full business description <textarea name="description" rows="5"></textarea></label>
       <label>Products or services <textarea name="products"></textarea></label>
       <div class="profile-links">
         <label>Website <input name="website" inputmode="url"></label>
@@ -52,19 +61,17 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
         <label>Public phone <input name="publicPhone" type="tel"></label>
       </div>
       <p id="photo-help"><strong>Need to change your photos?</strong> Email <a href="mailto:craft-fairs@edgeofliberty.us">craft-fairs@edgeofliberty.us</a> with your updated images or requests.</p>
-      <p>Changes are sent to the organizers for manual review; your Order Email remains the verified lookup address.</p>
+      <p>We’ll review your changes before updating your published page.</p>
     </div>
-    <label id="page-only-choice" hidden><input name="pageOnly" type="checkbox"> Submit page changes only — no dates or payment</label>
-    <fieldset>
-      <legend>Your 2027 dates</legend>
-      <p>Previously booked dates stay checked and cannot be purchased again. Prices are calculated securely when you review your selection.</p>
+    <fieldset id="purchase-controls">
+      <legend>Choose your dates</legend>
       <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass</label>
       <div id="dates" class="date-grid"></div>
     </fieldset>
     <fieldset id="internal-test" hidden>
-      <legend>Authorized internal test only</legend>
+      <legend>Complimentary registration</legend>
       <p>No PayPal transaction or real booking will be created.</p>
-      <label>Internal authorization key <input name="testKey" type="password" autocomplete="off"></label>
+      <label>Authorization key <input name="testKey" type="password" autocomplete="off"></label>
     </fieldset>
     <button id="review-order">Review order</button>
   </form>
@@ -82,7 +89,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
       </div>
     </div>
     <button id="pay" disabled data-locked="true">Pay</button>
-    <div id="paypal-alternative" hidden><p>Or pay with your PayPal Sandbox account</p><div id="paypal-buttons"></div></div>
+    <div id="paypal-alternative" hidden><p>Or pay with PayPal</p><div id="paypal-buttons"></div></div>
     <button id="payment-status" type="button" class="secondary" hidden>Check payment status</button>
     <button id="cancel-payment" type="button" class="secondary" hidden>Cancel unpaid registration</button>
     <button id="edit" type="button" class="secondary">Change selection</button>
@@ -95,6 +102,14 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <button id="start-new" hidden class="secondary">Start another registration</button>
     <button id="cancel" hidden class="secondary">Cancel unpaid registration</button>
   </section>
+  </div>
+  <aside id="page-preview" class="page-preview" hidden aria-labelledby="preview-title">
+    <div class="preview-heading"><h2 id="preview-title">Your published page</h2><button id="close-preview" type="button" class="secondary">Close preview</button></div>
+    <p><a id="full-page" target="_blank" rel="noopener">Open full page in a new tab</a></p>
+    <p id="preview-status" role="status">Your published page appears here. Edits are published after review.</p>
+    <iframe id="vendor-frame" title="Your published vendor page" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" hidden></iframe>
+    <p class="field-help">Preview not displaying? Use the full-page link above. Your form stays here.</p>
+  </aside></div>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
 <script type="module" src="/booktest/booking.js"></script>
