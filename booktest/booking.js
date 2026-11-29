@@ -1,9 +1,10 @@
+import {loadPayPal,mountCheckout,paymentCallbacks} from './checkout.js';
 const api='https://6hy5v6405n5f1br8.dyb.lambda-web.us-east-2.on.aws/v1/vendors/eol/';
 const params=new URLSearchParams(location.search),internal=params.get('flow')==='internal';
 const storageKey='eol-registration-'+(internal?'internal':'paypal');
 const $=id=>document.getElementById(id),form=$('registration-form');
 let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
-let token=saved.token||'',registration=saved.registration||'',profile,challenge,selection,priced,requestId;
+let token=saved.token||'',registration=saved.registration||'',profile,challenge,selection,priced,requestId,checkout;
 const notice=message=>{$('notice').textContent=message;};
 const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100);
 const sandboxKey=$('sandbox-key');
@@ -50,16 +51,58 @@ function reviewChanged(){
 
 form.elements.annual.onchange=renderDates;
 form.querySelectorAll('[name=review]').forEach(el=>el.onchange=reviewChanged);
-form.onsubmit=event=>{event.preventDefault();action(async()=>{selection=Object.fromEntries(new FormData(form));delete selection.testKey;selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Authorized test total: $0 — TEST / COMPLIMENTARY':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='Authorized internal testing skips PayPal and creates no real bookings.';$('pay').textContent='Complete complimentary test';}notice('Review your selection before continuing.');});};
+form.onsubmit=event=>{event.preventDefault();action(async()=>{selection=Object.fromEntries(new FormData(form));delete selection.testKey;selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Authorized test total: $0 — TEST / COMPLIMENTARY':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='Authorized internal testing skips PayPal and creates no real bookings.';$('pay').textContent='Complete complimentary test';}notice('Review your selection before paying.');await preparePayment();});};
 $('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;};
-$('pay').onclick=()=>action(async()=>{const result=await call('registrations','POST',{...selection,quoteToken:priced.quoteToken,requestId});registration=result.id;save();if(result.approvalUrl){location.assign(result.approvalUrl);return;}renderResult(result);});
+async function preparePayment(){
+ $('pay').dataset.locked='true';$('pay').disabled=true;
+ if(internal){$('pay').dataset.locked='false';$('pay').disabled=false;return;}
+ if(checkout){await checkout.close();checkout=null;}
+ for(const id of ['card-number','card-expiry','card-cvv','paypal-buttons'])$(id).replaceChildren();
+ $('embedded-payment').hidden=false;$('paypal-alternative').hidden=true;
+ $('pay').textContent='Pay '+money(priced.amountMinor);
+ $('cardholder-name').value=selection?.contactName||form.elements.contactName.value||'';
+ const sdk=await loadPayPal(await call('payment-config'));
+ const callbacks=paymentCallbacks({
+  create:async()=>{
+   if(registration){const result=await call('registrations/'+registration);return result;}
+   const result=await call('registrations','POST',{...selection,quoteToken:priced.quoteToken,requestId});
+   registration=result.id;save();
+   lockSelection();return result;
+  },
+  capture:()=>call('registrations/'+registration+'/capture','POST',{}),
+  approved:result=>renderResult(result),
+  error:e=>{notice(e.message);if(registration)lockSelection();},
+  canceled:()=>notice('PayPal was closed without completing payment. You can use the card fields or cancel this unpaid registration.')
+ });
+ checkout=await mountCheckout({sdk,callbacks});
+ $('paypal-alternative').hidden=false;$('pay').dataset.locked='false';$('pay').disabled=false;
+ if(registration)lockSelection();
+}
+function lockSelection(){
+ $('edit').dataset.locked='true';$('edit').disabled=true;
+ $('payment-status').hidden=false;$('cancel-payment').hidden=false;
+}
+$('pay').onclick=()=>action(async()=>{
+ if(internal){const result=await call('registrations','POST',{...selection,quoteToken:priced.quoteToken,requestId});registration=result.id;save();renderResult(result);return;}
+ if(checkout)await checkout.submit();
+});
+$('payment-status').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration)));
+$('cancel-payment').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration+'/cancel','POST',{})));
+async function resumePayment(result){
+ priced=result.quote;
+ $('result').hidden=true;$('order-summary').hidden=false;
+ $('summary-lines').replaceChildren();
+ for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));
+ line($('summary-lines'),'Total due: '+money(priced.amountMinor));
+ await preparePayment();
+}
 function renderResult(result){
  form.hidden=true;$('email-form').hidden=true;$('code-form').hidden=true;$('order-summary').hidden=true;$('result').hidden=false;$('result-details').replaceChildren();
  const paid=result.state==='paid';$('result-title').textContent=paid?(result.mode==='live'?"You're booked!":'Test registration completed'):'Registration: '+result.state.replaceAll('_',' ');
  line($('result-details'),'Confirmation reference: '+result.id);line($('result-details'),'Dates: '+result.quote.dates.join(', '));
  line($('result-details'),result.mode==='complimentary'?'TEST — COMPLIMENTARY':money(result.quote.amountMinor)+(result.mode==='sandbox'?' — SANDBOX TEST':''));
  if(paid)line($('result-details'),Object.values(result.notifications).length===2&&Object.values(result.notifications).every(x=>x==='accepted')?'Confirmation emails accepted for delivery.':'Registration recorded. Email delivery is not yet confirmed; retain this reference.');
- if(result.approvalUrl){const a=document.createElement('a');a.href=result.approvalUrl;a.textContent='Return to PayPal';$('result-details').append(a);}
+ if(result.state==='awaiting_approval'){const button=document.createElement('button');button.textContent='Return to secure payment';button.onclick=()=>action(()=>resumePayment(result));$('result-details').append(button);}
  $('start-new').hidden=!['paid','cancelled','failed'].includes(result.state);
  $('capture').hidden=result.state!=='awaiting_approval';$('cancel').hidden=result.state!=='awaiting_approval';$('check-status').hidden=['paid','cancelled'].includes(result.state);
  notice(paid?'Keep your confirmation reference for your records.':'No paid confirmation is issued until payment is verified.');
@@ -67,7 +110,7 @@ function renderResult(result){
 $('capture').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration+'/capture','POST',{})));
 $('check-status').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration)));
 $('cancel').onclick=()=>action(async()=>{renderResult(await call('registrations/'+registration+'/cancel','POST',{}));sessionStorage.removeItem(storageKey);notice('Unpaid registration cancelled. Reload this page to start a new selection.');});
-if(registration&&token){action(async()=>{const result=await call('registrations/'+registration);renderResult(result);if(params.get('cancel')==='1')notice('You returned from PayPal without completing payment. Cancel the unpaid registration below or return to PayPal.');});}
+if(registration&&token){action(async()=>{const result=await call('registrations/'+registration);renderResult(result);if(params.get('cancel')==='1')notice('Payment was not completed. Return to secure payment or cancel the unpaid registration below.');});}
 else if(token){action(async()=>{profile=await call('profile');renderProfile();});}
 
 $('start-new').onclick=()=>{sessionStorage.removeItem(storageKey);location.assign('/booktest/'+(internal?'?flow=internal':''));};

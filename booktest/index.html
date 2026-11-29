@@ -8,7 +8,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
   <h1>Your place at the fair</h1>
   <p>Join the Edge of Liberty vendor family for 2027. Choose a season pass or individual Sundays.</p>
   <p id="notice" role="status" aria-live="polite">Start with the email address used for your vendor orders.</p>
-  <p role="note"><strong>PayPal Sandbox testing:</strong> verification and confirmation emails are real. Payments are simulated by PayPal Sandbox; use a Sandbox buyer account. These test registrations do not update the planning spreadsheet.</p>
+  <p role="note"><strong>PayPal Sandbox testing:</strong> verification and confirmation emails are real. Payments are simulated by PayPal Sandbox; use a PayPal Sandbox test card (never your real card), or a Sandbox buyer account for the optional PayPal button. These test registrations do not update the planning spreadsheet.</p>
   <details id="sandbox-access" hidden>
     <summary>Controlled Sandbox testing</summary>
     <p>Approved testers only. Email messages are real; PayPal Sandbox payments are test transactions. No Live payments are enabled by this access key.</p>
@@ -70,8 +70,20 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
   <section id="order-summary" hidden aria-labelledby="summary-title">
     <h2 id="summary-title">Review your registration</h2>
     <div id="summary-lines"></div>
-    <p id="payment-explanation">Continue to PayPal to approve payment. Registration is confirmed only after payment is verified.</p>
-    <button id="pay">Continue to PayPal</button>
+    <p id="payment-explanation">Pay securely by credit or debit card without a PayPal account. Card fields are hosted by PayPal. Registration is confirmed only after payment is verified.</p>
+    <div id="embedded-payment" hidden>
+      <h3>Credit or debit card</h3>
+      <label>Cardholder name <input id="cardholder-name" autocomplete="cc-name"></label>
+      <label id="card-number-label">Card number</label><div id="card-number" class="card-field" aria-labelledby="card-number-label"></div>
+      <div class="card-row">
+        <div><label id="card-expiry-label">Expiration date</label><div id="card-expiry" class="card-field" aria-labelledby="card-expiry-label"></div></div>
+        <div><label id="card-cvv-label">Security code</label><div id="card-cvv" class="card-field" aria-labelledby="card-cvv-label"></div></div>
+      </div>
+    </div>
+    <button id="pay" disabled data-locked="true">Pay</button>
+    <div id="paypal-alternative" hidden><p>Or pay with your PayPal Sandbox account</p><div id="paypal-buttons"></div></div>
+    <button id="payment-status" type="button" class="secondary" hidden>Check payment status</button>
+    <button id="cancel-payment" type="button" class="secondary" hidden>Cancel unpaid registration</button>
     <button id="edit" type="button" class="secondary">Change selection</button>
   </section>
   <section id="result" hidden aria-labelledby="result-title">

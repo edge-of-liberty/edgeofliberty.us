@@ -10,3 +10,10 @@
 #vendor-booking textarea[name=description]{min-height:18rem;white-space:pre-wrap}
 #vendor-booking #photo-help{margin:1rem 0}
 @media(max-width:600px){#vendor-booking .profile-links{grid-template-columns:1fr}#vendor-booking #email-form,#vendor-booking #code-form{padding:.85rem}}
+
+#vendor-booking .card-field{height:52px;border:1px solid #687382;border-radius:6px;background:#fff}
+#vendor-booking .card-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+#vendor-booking #embedded-payment,#vendor-booking #paypal-alternative{max-width:480px}
+#vendor-booking #pay{min-width:180px;font-weight:700}
+#vendor-booking #paypal-alternative{border-top:1px solid var(--border);margin-top:1.2rem;padding-top:.6rem}
+@media(max-width:360px){#vendor-booking .card-row{grid-template-columns:1fr}}
