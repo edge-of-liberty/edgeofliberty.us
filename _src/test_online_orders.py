@@ -44,7 +44,7 @@ class ReviewTests(unittest.TestCase):
         order,_=fixture();dates=[(date(2027,5,16)+timedelta(days=14*i)).isoformat() for i in range(13)]
         order['quote'].update(annual=True,dates=dates)
         headers=['Season Pass']+[(date.fromisoformat(d).strftime('%b-')+str(int(d[-2:]))) for d in dates]
-        raw=['=lookup()']*14;review={'state':'approved','version':1,'plan':{'schemaVersion':2,'row':10}}
+        raw=['=lookup()']*14;review={'state':'approved','version':1,'plan':{'schemaVersion':2,'row':10,'new':True}}
         for missing in [False,True]:
             values=['Paid']*14
             if missing:values[-1]=''
@@ -100,8 +100,50 @@ class ReviewTests(unittest.TestCase):
     def test_profile_formulas_are_not_overwritten(self):
         order,row=fixture();order.update(kind='page_change',review='edit');order['customer']['contactName']='Changed'
         raw=row.copy();raw[HEADERS.index('order name')]='=lookup()'
-        plan=orders.make_plan(order,HEADERS,[row],[raw]);planning=orders.Planning.__new__(orders.Planning);planning.read=lambda mode:[HEADERS,raw]
+        plan=orders.make_plan(order,HEADERS,[row],[raw]);self.assertFalse(any(u['header']=='order name' for u in plan['updates']))
+        plan['updates'].append({'column':HEADERS.index('order name'),'header':'order name','before':'=lookup()','after':'Changed'})
+        planning=orders.Planning.__new__(orders.Planning);planning.read=lambda mode:[HEADERS,raw]
         with self.assertRaisesRegex(RuntimeError,'overwrite a Planning formula'):planning.apply(plan)
+    def test_batshit_crazy_farms_saved_page_update_preserves_identity_and_content(self):
+        order,row=fixture();order.update(id='8c5316e6d0dd102cf2947d2f7955af1076b9d723ad1edbbf',kind='page_change',review='edit')
+        order['quote'].update(amountMinor=0,dates=[])
+        order['customer'].update(name='Batshit Crazy Farms',contactName='Requested contact',phone='555-0100')
+        row[HEADERS.index('Company')]='Batshit Crazy Farms';row[HEADERS.index('slug')]='batshit-crazy-farms'
+        raw=row.copy()
+        for h in ['order name','order phone','slug']:raw[HEADERS.index(h)]='=lookup_'+h+'()'
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'_data').mkdir()
+            plan=orders.make_plan(order,HEADERS,[row],[raw],root)
+            self.assertEqual(plan['updates'],[]);self.assertFalse(plan['new'])
+            legacy=copy.deepcopy(plan)
+            for h in ['order name','order phone','slug']:legacy['updates'].append({'header':h,'column':HEADERS.index(h),'before':raw[HEADERS.index(h)],'after':'requested value'})
+            safe=orders.protect_profile_plan(legacy,HEADERS,row,raw)
+            self.assertEqual(safe['updates'],[]);self.assertEqual(safe['slug'],'batshit-crazy-farms')
+            self.assertEqual(safe['files'],plan['files']);self.assertEqual(len(legacy['updates']),3)
+            orders.apply_files(safe,root);orders.apply_files(safe,root)
+            self.assertEqual((root/'batshit-crazy-farms/description.txt').read_text(),order['customer']['description'])
+            self.assertEqual((root/'batshit-crazy-farms/products.txt').read_text(),order['customer']['products'])
+    def test_paid_update_also_preserves_formula_owned_identity_and_contact(self):
+        order,row=fixture();order['review']='edit';order['customer'].update(name='Requested rename',contactName='Changed',phone='Changed',shortDescription='Editable content')
+        raw=row.copy()
+        for h in ['Company','order name','order phone','slug']:raw[HEADERS.index(h)]='=lookup()'
+        plan=orders.make_plan(order,HEADERS,[row],[raw])
+        self.assertEqual(plan['slug'],'original');self.assertEqual(plan['businessName'],'Original')
+        self.assertEqual([u['header'] for u in plan['updates']],['Short Description'])
+        self.assertEqual(row[HEADERS.index('May-16')],'Paid')
+    def test_repaired_saved_plan_is_persisted_before_application(self):
+        order,row=fixture();order.update(kind='page_change',review='edit')
+        raw=row.copy();raw[HEADERS.index('order phone')]='=lookup()'
+        plan=orders.make_plan(order,HEADERS,[row],[raw]);plan['updates'].append({'header':'order phone','column':HEADERS.index('order phone'),'before':'=lookup()','after':'555'})
+        review={'state':'approved','version':1,'plan':plan};planning=MagicMock()
+        planning.read.side_effect=[[HEADERS,raw],[HEADERS,row],[HEADERS,raw]]
+        calls=[]
+        def save(order,value):calls.append(value['state']);return {**value,'version':value['version']+1}
+        planning.apply.side_effect=lambda plan:calls.append('apply')
+        with patch.object(orders,'save',side_effect=save),patch.object(orders,'apply_files'),patch('approved_orders.apply'):
+            orders.apply_approval(order,review,planning)
+        self.assertEqual(calls,['approved','apply','applied'])
+        self.assertEqual(planning.apply.call_args.args[0]['updates'],[])
     def test_delayed_publication_retains_email_without_polling(self):
         order,_=fixture();review={'state':'awaiting_publication','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
         with patch.object(orders,'bridge',return_value=[{'order':order,'review':review}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='old content')) as request:

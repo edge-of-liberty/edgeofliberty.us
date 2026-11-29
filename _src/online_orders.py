@@ -53,7 +53,8 @@ def make_plan(order,headers,rows,formulas,root=ROOT):
     raw=formulas[row_index] if not new and row_index<len(formulas) else []
     old_slug=str(cell(row,idx['slug'])) if not new else None
     if old_slug and not PATTERN.fullmatch(old_slug):raise RuntimeError('Existing slug is invalid')
-    proposed=customer['name'] if order['review']!='good' else str(cell(row,idx['Company']))
+    identity_readonly=not new and any(str(cell(raw,idx[h])).startswith('=') for h in ('Company','slug'))
+    proposed=customer['name'] if order['review']!='good' and not identity_readonly else str(cell(row,idx['Company']))
     new_slug=slugify(proposed) if new or proposed!=cell(row,idx['Company']) else old_slug
     if not new_slug or (new_slug!=old_slug and ((Path(root)/new_slug).exists() or new_slug in aliases_load(root))):raise RuntimeError('Proposed vendor URL conflicts with an existing page')
     other=[str(cell(r,idx['slug'])) for i,r in enumerate(rows) if i!=row_index]
@@ -61,6 +62,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT):
     updates=[]
     def put(header,value):
         column=idx[header];before=cell(raw,column)
+        if str(before).startswith('=') or (identity_readonly and header in ('Company','slug')):return
         if before!=value:updates.append({'column':column,'header':header,'before':before,'after':value})
     if new:put('order email',customer['email'])
     if order['review']!='good':
@@ -84,6 +86,29 @@ def make_plan(order,headers,rows,formulas,root=ROOT):
             after=customer.get(key,'')
             if before!=after:files.append({'filename':filename,'before':before,'after':after})
     return dict(schemaVersion=2,row=row_index+10,orderEmail=customer['email'],emailColumn=idx['order email'],new=new,oldSlug=old_slug,slug=new_slug,businessName=proposed,updates=updates,files=files)
+
+def protect_profile_plan(plan,headers,row,raw):
+    """Resume old approvals by excluding formula-owned fields, not disabling guards."""
+    result=copy.deepcopy(plan)
+    if any(u['header'] not in {*FIELDS.values(),'slug','order email'} for u in plan['updates']):raise RuntimeError('Non-profile update in approval plan; no write attempted')
+    if plan['new']:return result
+    if str(cell(row,plan['emailColumn'])).strip().casefold()!=plan['orderEmail'].strip().casefold():
+        raise RuntimeError('Planning row identity changed; no write attempted')
+    idx={h:i for i,h in enumerate(headers)}
+    protected={i for i,v in enumerate(raw) if str(v).startswith('=')}
+    # A formula that changed to a literal after approval needs investigation, not repair here.
+    for u in plan['updates']:
+        if str(u['before']).startswith('=') and not str(cell(raw,u['column'])).startswith('='):
+            raise RuntimeError('Approved formula is no longer present; inspect Planning before continuing')
+    if any(idx[h] in protected for h in ('Company','slug')):
+        protected.update(idx[h] for h in ('Company','slug'))
+        result['slug']=str(cell(row,idx['slug']))
+        if result['slug']!=plan['oldSlug']:raise RuntimeError('Formula-driven vendor URL changed; review identity before continuing')
+        result['businessName']=str(cell(row,idx['Company']))
+    removed=[u['header'] for u in plan['updates'] if u['column'] in protected]
+    result['updates']=[u for u in plan['updates'] if u['column'] not in protected]
+    if removed:result['readOnlyFields']=sorted(set(plan.get('readOnlyFields',[])+removed))
+    return result
 
 class Planning:
     def __init__(self):
@@ -171,6 +196,11 @@ def review_orders(dry_run=False,interactive=False):
 def apply_approval(order,review,planning):
         if review['plan'].get('schemaVersion')!=2:raise RuntimeError('Legacy approval plan requires explicit recovery; no spreadsheet writes attempted')
         before_formulas=planning.read('FORMULA')
+        if not review['plan']['new']:
+            formatted=planning.read();row=review['plan']['row']-9
+            safe_plan=protect_profile_plan(review['plan'],formatted[0],formatted[row],before_formulas[row])
+            if safe_plan!=review['plan']:
+                review=save(order,{**review,'plan':safe_plan,'businessName':safe_plan['businessName'],'pageUrl':'https://www.edgeofliberty.us/'+safe_plan['slug']+'/'})
         planning.apply(review['plan']);apply_files(review['plan'])
         from approved_orders import apply as import_approved
         import_approved(planning,order)
