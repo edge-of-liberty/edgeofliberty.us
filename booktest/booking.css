@@ -1,1 +1,12 @@
 #vendor-booking{max-width:860px;margin:1rem auto 3rem}#vendor-booking [hidden]{display:none!important}#vendor-booking label{display:block;margin:.8rem 0}#vendor-booking input:not([type=checkbox]):not([type=radio]),#vendor-booking textarea{display:block;width:100%;font:inherit;padding:.65rem;border:1px solid #687382;border-radius:6px}#vendor-booking textarea{min-height:6rem}#vendor-booking fieldset{margin:1.5rem 0;padding:1rem;border:1px solid var(--border);border-radius:var(--radius)}#vendor-booking legend{font-weight:700}#vendor-booking button{font:inherit;background:var(--accent);color:white;border:0;border-radius:6px;padding:.7rem 1.1rem;margin:.4rem .4rem .4rem 0;cursor:pointer}#vendor-booking button.secondary{background:#374151}#vendor-booking button:disabled{opacity:.55;cursor:wait}#vendor-booking :focus-visible{outline:3px solid #111827;outline-offset:3px}#vendor-booking .date-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.4rem 1rem}#vendor-booking input:disabled+span{color:#5b6471}#vendor-booking input[type=checkbox],#vendor-booking input[type=radio]{width:1.15rem;height:1.15rem;margin-right:.5rem}#vendor-booking #notice{padding:1rem;background:#eaf1fd;border-left:4px solid var(--accent)}#vendor-booking .honeypot{position:absolute;left:-10000px}#vendor-booking #order-summary,#vendor-booking #result{padding:1.2rem;border:1px solid var(--border);border-radius:var(--radius);background:white}@media(max-width:500px){#vendor-booking button{width:100%}}
+/* Consistent form rhythm, scoped to vendor registration. */
+#vendor-booking form{margin:1.25rem 0 1.75rem}
+#vendor-booking form>label,#vendor-booking #questionnaire>label{margin:0 0 1rem}
+#vendor-booking label>input:not([type=checkbox]):not([type=radio]),#vendor-booking label>textarea{margin-top:.35rem}
+#vendor-booking #email-form,#vendor-booking #code-form{max-width:36rem;padding:1rem;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
+#vendor-booking #email-form button,#vendor-booking #code-form button{margin:0}
+#vendor-booking .profile-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem}
+#vendor-booking .field-help{margin:-.6rem 0 1rem;color:#4b5563;font-size:.95rem}
+#vendor-booking textarea[name=description]{min-height:18rem;white-space:pre-wrap}
+#vendor-booking #photo-help{margin:1rem 0}
+@media(max-width:600px){#vendor-booking .profile-links{grid-template-columns:1fr}#vendor-booking #email-form,#vendor-booking #code-form{padding:.85rem}}

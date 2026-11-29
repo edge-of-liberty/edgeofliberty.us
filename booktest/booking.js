@@ -27,7 +27,8 @@ function renderProfile(){
  $('email-form').hidden=true;$('code-form').hidden=true;
  if(profile.ambiguous){notice(profile.message);return;}
  form.hidden=false;$('welcome').textContent=profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
- form.elements.name.value=profile.vendor?.name||'';form.elements.name.readOnly=!!profile.vendor;
+ form.elements.name.value=profile.vendor?.name||'';
+ for(const field of ['contactName','phone','shortDescription','description','products','website','store','facebook','instagram','youtube','tiktok','publicEmail','publicPhone'])form.elements[field].value=profile.vendor?.profile?.[field]||'';
  $('review-options').hidden=!profile.vendor;
  if(profile.vendor?.pageUrl){$('vendor-page').hidden=false;$('vendor-page').firstElementChild.href=profile.vendor.pageUrl;}
  $('annual-choice').hidden=profile.existing.annual||profile.existing.dates.length>0;
@@ -41,7 +42,12 @@ function renderDates(){
  const chosen=new Set([...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value));$('dates').replaceChildren();
  for(const date of profile.dates){const label=document.createElement('label'),check=document.createElement('input'),span=document.createElement('span');check.type='checkbox';check.name='dates';check.value=date;const booked=profile.existing.annual||profile.existing.dates.includes(date);check.checked=booked||form.elements.annual.checked||chosen.has(date);check.disabled=booked||form.elements.annual.checked;span.textContent=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'))+(booked?' — booked':'');label.append(check,span);$('dates').append(label);}
 }
-function reviewChanged(){const review=form.elements.review.value,full=!profile.vendor||review==='redesign';$('questionnaire').hidden=!full;for(const key of ['phone','description','products'])form.elements[key].required=full;$('minor-help').hidden=review!=='minor';$('minor-help').replaceChildren();if(review==='minor'){if(profile.minorContact){const a=document.createElement('a');a.textContent='Email your minor adjustments';a.href='mailto:'+profile.minorContact+'?subject='+encodeURIComponent('Vendor page updates: '+profile.vendor.name)+'&body='+encodeURIComponent('Business: '+profile.vendor.name+'\nPage: '+(profile.vendor.pageUrl||'')+'\n\nRequested changes:\n');$('minor-help').append(a);}else $('minor-help').textContent='You can continue booking independently. The organizer will receive your minor-adjustment request.';}}
+function reviewChanged(){
+ const editing=!profile.vendor||form.elements.review.value==='edit';
+ $('questionnaire').hidden=!editing;
+ for(const key of ['name','contactName','phone','description','products'])form.elements[key].required=!profile.vendor||(key==='name'&&editing);
+}
+
 form.elements.annual.onchange=renderDates;
 form.querySelectorAll('[name=review]').forEach(el=>el.onchange=reviewChanged);
 form.onsubmit=event=>{event.preventDefault();action(async()=>{selection=Object.fromEntries(new FormData(form));delete selection.testKey;selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Authorized test total: $0 — TEST / COMPLIMENTARY':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='Authorized internal testing skips PayPal and creates no real bookings.';$('pay').textContent='Complete complimentary test';}notice('Review your selection before continuing.');});};

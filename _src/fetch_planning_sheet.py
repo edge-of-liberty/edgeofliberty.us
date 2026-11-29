@@ -197,7 +197,7 @@ def main():
             output = (args.output or LOCAL / 'website-planning.json').resolve()
             if not output.is_relative_to(LOCAL.resolve()):
                 raise SheetsError('Website snapshot must stay inside _local/google-sheets')
-            data = fetch_website(service, config)
+            data = fetch_website(service, config, private_2027_output=output.with_name('booking-planning-2027.csv'))
             private_write(output, json.dumps(data, ensure_ascii=False))
             print(json.dumps({'path': str(output), 'year': 'dual'}))
             return 0

@@ -31,18 +31,28 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <fieldset id="review-options" hidden>
       <legend>Your vendor page</legend>
       <label><input type="radio" name="review" value="good" checked> Everything looks good</label>
-      <label><input type="radio" name="review" value="minor"> Minor adjustments</label>
-      <label><input type="radio" name="review" value="redesign"> Full site redesign</label>
-      <p id="minor-help" hidden></p>
+      <label><input type="radio" name="review" value="edit"> Edit my page</label>
     </fieldset>
-    <label>Business name <input name="name" required maxlength="160" autocomplete="organization"></label>
-    <label>Contact name <input name="contactName" required maxlength="100" autocomplete="name"></label>
     <div id="questionnaire">
-      <label>Phone <input name="phone" type="tel" maxlength="40" autocomplete="tel"></label>
-      <label>Business description <textarea name="description" maxlength="5000"></textarea></label>
-      <label>Products or services <textarea name="products" maxlength="3000"></textarea></label>
-      <label>Website and social media links <textarea name="links" maxlength="2000"></textarea></label>
-      <p>No photo uploads are needed. We’ll follow up about images with your permission.</p>
+      <label>Business name <input name="name" required maxlength="160" autocomplete="organization"></label>
+      <label>Contact name <input name="contactName" maxlength="100" autocomplete="name"></label>
+      <label>Contact phone <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
+      <label>Short description <textarea name="shortDescription" rows="2" aria-describedby="short-description-help"></textarea></label>
+      <p id="short-description-help" class="field-help">A brief summary for shoutouts and SEO metadata.</p>
+      <label>Full business description <textarea name="description" rows="12"></textarea></label>
+      <label>Products or services <textarea name="products"></textarea></label>
+      <div class="profile-links">
+        <label>Website <input name="website" inputmode="url"></label>
+        <label>Online store <input name="store" inputmode="url"></label>
+        <label>Facebook <input name="facebook" inputmode="url"></label>
+        <label>Instagram <input name="instagram" inputmode="url"></label>
+        <label>YouTube <input name="youtube" inputmode="url"></label>
+        <label>TikTok <input name="tiktok" inputmode="url"></label>
+        <label>Public contact email <input name="publicEmail" type="email"></label>
+        <label>Public phone <input name="publicPhone" type="tel"></label>
+      </div>
+      <p id="photo-help"><strong>Need to change your photos?</strong> Email <a href="mailto:craft-fairs@edgeofliberty.us">craft-fairs@edgeofliberty.us</a> with your updated images or requests.</p>
+      <p>Changes are sent to the organizers for manual review; your Order Email remains the verified lookup address.</p>
     </div>
     <fieldset>
       <legend>Your 2027 dates</legend>

@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-from google_sheets import SheetsError
+from google_sheets import SheetsError, private_write
 from fetch_planning_sheet import planning_values, column_name
 
 SOURCES = ((2026, 1777984672, 'Craft Fair Planning'),
@@ -62,7 +62,7 @@ def merge(seasons):
     return {'vendors': list(vendors.values()), 'dates': dates, 'years': [2027, 2026]}
 
 
-def fetch_website(service, config):
+def fetch_website(service, config, private_2027_output=None):
     tabs = service.spreadsheets().get(spreadsheetId=config['spreadsheet_id'],
         fields='sheets(properties)').execute(num_retries=2)['sheets']
     seasons = []
@@ -84,6 +84,8 @@ def fetch_website(service, config):
             if name and not name.lower().startswith('zz') and not row[si].strip():
                 raise SheetsError(f'{title}!{column_name(si+1)}{rn}: missing identity slug')
         buffer = io.StringIO(); csv.writer(buffer).writerows(rows)
+        if year == 2027 and private_2027_output is not None:
+            private_write(private_2027_output, buffer.getvalue())
         result = subprocess.run([sys.executable, '-B', str(ROOT/'_src/parse_csv.py'), '/dev/stdin', str(year), '--identities'],
             input=buffer.getvalue(), text=True, capture_output=True)
         if result.returncode:

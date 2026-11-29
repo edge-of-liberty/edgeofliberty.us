@@ -34,7 +34,7 @@ TOOL_FILES = {
     '_src/render_markdownish.py', '_src/chh_output.py', '_src/site_build.py',
     '_src/dual_year_planning.py', '_src/test_dual_year_planning.py',
     '_src/sites.json', '_src/templates/chh.html', '_src/templates/chh-404.html',
-    '_src/test_site_build.py', '_src/build_legacy_links.py', '_src/test_build_legacy_links.py',
+    '_src/test_booking_publish.py', '_src/test_site_build.py', '_src/build_legacy_links.py', '_src/test_build_legacy_links.py',
     '_src/google_sheets.py', '_src/fetch_planning_sheet.py',
     '_src/google_sheets.example.json', '_src/requirements-sheets.txt',
     '_src/test_google_sheets.py',
@@ -118,6 +118,7 @@ def build_eol(as_of):
     with planning_snapshot() as (snapshot, year):
         for name in ('vendors', 'dates', 'home', 'chh', 'permits'):
             build_component(name, as_of, snapshot, year)
+        prepare_booking_snapshot(snapshot.with_name('booking-planning-2027.csv'))
     # Preserve existing public routes and add every generated nested CHH page.
     paths = {p for p in tracked(ROOT) if p.endswith('.html') and not p.startswith(('_', '.'))}
     paths.update(p.relative_to(ROOT).as_posix() for p in (ROOT / 'chh').glob('*/index.html'))
@@ -307,6 +308,28 @@ def publish(repo, target):
     print(f'[OK] {target}: push complete')
 
 
+def booking_repo():
+    repo=Path(os.environ.get('BCF_PLATFORM_REPO',str(Path.home()/'BCF/bcf-platform'))).resolve()
+    if not (repo/'tools/eol_vendors/export.py').is_file():
+        raise RuntimeError('BCF booking publisher checkout is missing: set BCF_PLATFORM_REPO')
+    return repo
+
+
+def prepare_booking_snapshot(csv_path):
+    repo=booking_repo()
+    run(sys.executable,repo/'tools/eol_vendors/export.py','--website-repo',ROOT,'--csv',csv_path,cwd=repo)
+    print('[OK] Private booking snapshot generated outside the website and Git')
+
+
+def publish_booking_snapshot():
+    repo=booking_repo()
+    receipt=run(sys.executable,repo/'tools/eol_vendors/publish.py',
+        '--snapshot',repo/'services/booking/private/eol-vendors.json',
+        '--website-commit',git(ROOT,'rev-parse','HEAD').strip(),cwd=repo,capture=True)
+    result=json.loads(receipt.stdout)
+    print(f"[OK] Booking snapshot published and read-back verified: {result['version'][:12]} ({result['vendors']} vendors); no Lambda redeployment")
+
+
 def sync_sitemap_sheet():
     python = ROOT / '.venv-sheets/bin/python'
     command = [str(python)]
@@ -350,6 +373,13 @@ def main():
     for repo, target in targets:
         try:
             publish(repo, target)
+            if target == 'eol':
+                print('[OK] Website push succeeded; GitHub Pages publication requested (not polled)')
+                try:
+                    publish_booking_snapshot()
+                except (subprocess.CalledProcessError,ValueError,OSError,RuntimeError) as exc:
+                    failed.append('booking snapshot')
+                    print('[ERROR] Website pushed, but booking snapshot publication FAILED. Run the normal build again after resolving AWS login/permissions. '+str(exc),file=sys.stderr)
         except (subprocess.CalledProcessError, ValueError, OSError) as exc:
             failed.append(target)
             print(f'[ERROR] {target}: {exc}', file=sys.stderr)

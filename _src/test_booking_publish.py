@@ -1,0 +1,36 @@
+"""Publication wiring tests: all network, Git, and AWS writes are mocked."""
+import contextlib
+import io
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+import site_build as build
+
+class BookingPublicationTests(unittest.TestCase):
+ def run_main(self,command,fail_booking=False):
+  calls=[]
+  def publish(repo,target):calls.append(target)
+  def booking():
+   calls.append('booking')
+   if fail_booking:raise RuntimeError('denied')
+  with patch('sys.argv',['build',command]),patch.object(build,'check_destination'),patch.object(build,'build_eol'),patch.object(build,'build_standalone'),patch.object(build,'publish',side_effect=publish),patch.object(build,'publish_booking_snapshot',side_effect=booking),patch.object(build,'sync_sitemap_sheet',side_effect=lambda:calls.append('sitemap')),contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+   build.main()
+  return calls
+ def test_normal_all_includes_snapshot_after_website_push(self):
+  self.assertEqual(self.run_main('all'),['eol','booking','chh','sitemap'])
+ def test_snapshot_failure_is_visible_even_if_website_push_succeeded(self):
+  with self.assertRaisesRegex(SystemExit,'booking snapshot'):self.run_main('all',True)
+ def test_build_only_never_publishes_snapshot(self):
+  self.assertEqual(self.run_main('build-only'),[])
+ def test_private_sources_never_enter_website_staging(self):
+  for path in ['_local/google-sheets/build-fixture/booking-planning-2027.csv','_local/eol-vendors.json','private/eol-vendors.json']:
+   self.assertFalse(build.eol_allowed(path,set()))
+ def test_export_uses_exact_build_snapshot_after_vendor_pages_exist(self):
+  calls=[]
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);source=root/'website-planning.json';source.write_text('{}')
+   with patch.object(build,'ROOT',root),patch.object(build,'planning_snapshot',return_value=contextlib.nullcontext((source,'dual'))),patch.object(build,'build_legacy_links'),patch.object(build,'build_component',side_effect=lambda name,*a:calls.append(name)),patch.object(build,'prepare_booking_snapshot',side_effect=lambda csv:calls.append(csv.name)),patch.object(build,'tracked',return_value=set()),patch.object(build,'write_sitemap'):
+    build.build_eol('2026-11-28')
+   self.assertEqual(calls[-1],'booking-planning-2027.csv');self.assertLess(calls.index('vendors'),len(calls)-1)
