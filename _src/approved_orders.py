@@ -1,0 +1,63 @@
+"""Approved online orders enter the existing DOWNLOAD orders import plan."""
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from import_gmail_orders import merged_plan
+import paypal_orders
+
+def import_plan(order,before,skus):
+    if order.get('kind')=='page_change':return before,{},[],[]
+    if not order.get('captureId') or order.get('state')!='paid':raise RuntimeError('Verified paid order required')
+    if order['quote']['annual']:raise RuntimeError('Season Pass is manually maintained, not formula-driven. Annual approval needs an agreed existing-order mapping; no cells written.')
+    oid='EOL-SANDBOX-'+order['id'];customer=order['customer'];q=order['quote']
+    if any(len(r)>52 and r[52]==order['captureId'] and r[2]!=oid for r in before[1:]):raise RuntimeError('Capture already imported under another order; reconciliation required')
+    existing=[r for r in before[1:] if len(r)>2 and r[2]==oid]
+    expected={skus[d] for d in q['dates']}
+    if existing:
+        if len(existing)!=len(expected) or {r[41] for r in existing}!=expected:raise RuntimeError('Existing EOL order lines disagree; no duplicate import attempted')
+        if any(r[3]!=customer['email'] or r[6]!='Paid' or len(r)<=52 or r[52]!=order['captureId'] for r in existing):raise RuntimeError('Existing EOL payment identity conflicts')
+    primary=[];items=[]
+    when=datetime.fromtimestamp(order['createdAt']/1000,ZoneInfo('America/Chicago'))
+    total=f"{q['amountMinor']/100:.2f}"
+    for item in q['items']:
+        date=item['date'];sku=skus[date];amount=f"{item['amountMinor']/100:.2f}"
+        title='Edge of Liberty Craft Fair '+datetime.strptime(date,'%Y-%m-%d').strftime('%b %d, %Y')
+        primary.append([oid,customer['email'],when.date().isoformat(),'Paid',customer.get('contactName',''),customer.get('phone',''),title,sku,'1',amount,amount,total,total,'Approved EOL Sandbox registration '+order['id'],'PayPal Sandbox','', '', ''])
+        items.append(dict(sku=sku,title=title,item_id=sku,unit=amount,qty='1',total=amount))
+    # Same exact invoice/SKU matching, preservation and payment enrichment logic
+    # as GoDaddy imports; only the authenticated source of the input differs.
+    payment=dict(email=customer['email'],name=customer.get('contactName',''),order_date=when.date().isoformat(),date=when.strftime('%b %d, %Y'),transaction=order['captureId'],total=total,currency='USD',items=items,instructions='Approved EOL Sandbox registration',message='',source='DynamoDB '+order['id'])
+    planned,updates,new,warnings=merged_plan(before,primary,{oid:payment})
+    for i,row in enumerate(planned):
+        if row[2]==oid:
+            source='DynamoDB EOL Sandbox '+order['id']
+            row[61]=source
+            if len(before)<=i or len(before[i])<=61 or before[i][61]!=source:updates[i,61]=source
+            else:updates.pop((i,61),None)
+    return planned,updates,new,warnings
+
+def apply(planning,order):
+    if order.get('kind')=='page_change':return
+    sheets=planning.client.spreadsheets();book=planning.book
+    read=lambda area:sheets.values().get(spreadsheetId=book,range=area,valueRenderOption='FORMULA').execute(num_retries=0).get('values',[])
+    keys=sheets.values().get(spreadsheetId=book,range="'2027 Craft Fair Planning'!R8:AD9",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
+    skus={datetime.strptime(h+'-2027','%b-%d-%Y').date().isoformat():str(k) for k,h in zip(keys[0],keys[1])}
+    area="'DOWNLOAD orders'!A1:BK";before=read(area)
+    if before[0][49:63]!=paypal_orders.HEADERS:raise RuntimeError('DOWNLOAD orders payment schema changed')
+    planned,updates,new,_=import_plan(order,before,skus)
+    if not updates:return
+    props=sheets.get(spreadsheetId=book,fields='sheets(properties)').execute(num_retries=0)['sheets']
+    prop=next(t['properties'] for t in props if t['properties']['sheetId']==planning.config['orders_sheet_id'])
+    if prop['title']!='DOWNLOAD orders':raise RuntimeError('Incorrect order tab')
+    if read(area)!=before:raise RuntimeError('Orders changed during approval; no write attempted')
+    sid=prop['sheetId'];requests=[]
+    end=max(new,default=0)+1
+    if end>prop['gridProperties']['rowCount']:requests.append({'appendDimension':{'sheetId':sid,'dimension':'ROWS','length':end-prop['gridProperties']['rowCount']}})
+    template=max(i for i,r in enumerate(before) if len(r)>1 and all(str(v).startswith('=') for v in r[:2]))
+    for row in new:
+        requests.append({'copyPaste':{'source':{'sheetId':sid,'startRowIndex':template,'endRowIndex':template+1,'startColumnIndex':0,'endColumnIndex':2},'destination':{'sheetId':sid,'startRowIndex':row,'endRowIndex':row+1,'startColumnIndex':0,'endColumnIndex':2},'pasteType':'PASTE_FORMULA'}})
+    for (row,column),value in sorted(updates.items()):
+        requests.append({'updateCells':{'start':{'sheetId':sid,'rowIndex':row,'columnIndex':column},'rows':[{'values':[{'userEnteredValue':{'numberValue':value} if isinstance(value,(int,float)) else {'stringValue':str(value)}}]}],'fields':'userEnteredValue'}})
+    sheets.batchUpdate(spreadsheetId=book,body={'requests':requests}).execute(num_retries=0)
+    after=read(area)
+    if any(after[r][c]!=value for (r,c),value in updates.items()):raise RuntimeError('Order write unconfirmed; resume safely before publishing')
+    if any(not all(str(v).startswith('=') for v in after[r][:2]) for r in new):raise RuntimeError('Order lookup formulas not verified')

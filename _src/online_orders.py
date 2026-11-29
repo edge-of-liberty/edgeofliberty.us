@@ -1,5 +1,5 @@
 """Private organizer review integrated with process_orders.sh and build.sh.
-No public admin endpoint. Decisions require the operator at a terminal.
+No public admin endpoint. Normal processing approves eligible orders without prompts.
 """
 import copy
 import hashlib
@@ -23,7 +23,10 @@ def bridge(action,**values):
     return json.loads(result.stdout)
 
 def save(order,review):
-    return bridge('save',id=order['id'],version=review.get('version',0),value=review)
+    result=bridge('save',id=order['id'],version=review.get('version',0),value=review)
+    if not isinstance(result,dict) or result.get('state')!=review['state'] or result.get('version')!=review.get('version',0)+1 or result.get('plan')!=review.get('plan'):
+        raise RuntimeError('Approval persistence not verified; processing and publication stopped. Resume this order before building.')
+    return result
 
 def col(index):
     result=''
@@ -63,18 +66,12 @@ def make_plan(order,headers,rows,formulas,root=ROOT):
     if order['review']!='good':
         for key,header in FIELDS.items():put(header,customer.get(key,''))
         put('slug',new_slug)
+    if order.get('kind')!='page_change' and order['quote']['annual']:
+        raise RuntimeError('Annual approval blocked: Season Pass has no order lookup formula; no Planning cells will be overwritten.')
     if order.get('kind')!='page_change':
-        if order['quote']['annual']:
-            occupied=[h for h in headers if re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',str(h)) and cell(row,idx[h])]
-            if cell(row,idx['Season Pass']) or occupied:raise RuntimeError('Season-pass conflict: Planning changed; review manually')
-            put('Season Pass','Paid')
-        else:
-            if cell(row,idx['Season Pass']):raise RuntimeError('Vendor now has a season pass; review manually')
-            for date in order['quote']['dates']:
-                header=datetime.strptime(date,'%Y-%m-%d').strftime('%b-')+str(int(date[-2:]))
-                if header not in idx:raise RuntimeError('Requested date missing in Planning')
-                if cell(row,idx[header]):raise RuntimeError('Requested date is already occupied in Planning: '+date)
-                put(header,'Paid')
+        for date in order['quote']['dates']:
+            header=datetime.strptime(date,'%Y-%m-%d').strftime('%b-')+str(int(date[-2:]))
+            if header not in idx or cell(row,idx[header]):raise RuntimeError('Requested date is missing or already occupied; review existing orders')
     files=[]
     if order['review']!='good':
         for key,filename in [('description','description.txt'),('products','products.txt')]:
@@ -82,7 +79,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT):
             before=source.read_text() if source.exists() else None
             after=customer.get(key,'')
             if before!=after:files.append({'filename':filename,'before':before,'after':after})
-    return dict(row=row_index+10,orderEmail=customer['email'],emailColumn=idx['order email'],new=new,oldSlug=old_slug,slug=new_slug,businessName=proposed,updates=updates,files=files)
+    return dict(schemaVersion=2,row=row_index+10,orderEmail=customer['email'],emailColumn=idx['order email'],new=new,oldSlug=old_slug,slug=new_slug,businessName=proposed,updates=updates,files=files)
 
 class Planning:
     def __init__(self):
@@ -92,11 +89,13 @@ class Planning:
     def read(self,mode='FORMATTED_VALUE'):
         return self.client.spreadsheets().values().get(spreadsheetId=self.book,range=f"'{TAB}'!A9:AQ",valueRenderOption=mode).execute(num_retries=0).get('values',[])
     def apply(self,plan):
+        if any(u['header']=='Season Pass' or re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',u['header']) for u in plan['updates']):raise RuntimeError('Unsafe legacy approval plan blocked; migrate before processing')
         data=self.read('FORMULA');row=plan['row'];existing=data[row-9] if len(data)>row-9 else []
         if existing and str(cell(existing,plan['emailColumn'])).strip().casefold()!=plan['orderEmail'].casefold():raise RuntimeError('Planning row identity changed; no write attempted')
         # Every cell must still equal its approved preimage or intended result.
         for item in plan['updates']:
             if cell(existing,item['column']) not in (item['before'],item['after']):raise RuntimeError('Planning changed after approval: '+item['header'])
+        if any(str(cell(existing,u['column'])).startswith('=') and cell(existing,u['column'])!=u['after'] for u in plan['updates']):raise RuntimeError('Profile update would overwrite a Planning formula; no write attempted')
         requests=[]
         if plan['new'] and not existing:
             props=self.client.spreadsheets().get(spreadsheetId=self.book,fields='sheets(properties)').execute(num_retries=0)['sheets']
@@ -123,7 +122,7 @@ def apply_files(plan,root=ROOT):
         if current!=item['after']:
             temp=path.with_suffix('.tmp');temp.write_text(item['after']);temp.replace(path)
 
-def review_orders(dry_run=False):
+def review_orders(dry_run=False,interactive=False):
     if not dry_run:finish_publication()
     pending=bridge('list');planning=None
     for item in pending:
@@ -136,14 +135,20 @@ def review_orders(dry_run=False):
             continue
         if review.get('state') in ('applied','published','rejected','awaiting_publication'):continue
         print(f"\nSANDBOX {order['customer']['name']} — {order['customer']['email']}\n${order['quote']['amountMinor']/100:.2f}; capture {order.get('captureId','No payment — page only')}\nRequested: {', '.join(order['quote']['dates']) or 'Page changes only'}\nOrder {order['id']}")
-        if dry_run or not sys.stdin.isatty():print('Pending organizer review; use an interactive terminal to decide.');continue
+        if dry_run:print('Pending automatic approval; dry run made no changes.');continue
         if review.get('state')=='refund_requested':
+            if not interactive:raise RuntimeError('Unresolved refund requires explicit reconciliation; build stopped')
             print('Refund response uncertain. Re-enter explicit refund confirmation to reconcile; no approval permitted.')
             confirmation=input('Type REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}"+' or Enter to leave pending: ')
             if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
             continue
         if not review:
-            choice=input('[a] Preview approval, [r] Reject & refund, [Enter] Leave pending: ').strip().lower()
+            planning=planning or Planning();formatted=planning.read();raw=planning.read('FORMULA')
+            plan=make_plan(order,formatted[0],formatted[1:],raw[1:])
+            print('Vendor page:',plan['oldSlug'],'→',plan['slug'])
+            if order.get('kind')!='page_change':print('DOWNLOAD orders: one Paid line per requested date, keyed by this order ID, date SKU and verified Order Email. Planning formulas remain unchanged.')
+            for change in plan['updates']+plan['files']:print(f"{change.get('header',change.get('filename'))}:\n  Previous: {change['before']}\n  Proposed: {change['after']}")
+            choice=input('[a] APPROVE and record these changes, [r] Reject & refund, [Enter] Leave pending: ').strip().lower() if interactive else 'a'
             if choice=='r':
                 if order.get('kind')=='page_change':
                     confirmation=input('Type REJECT '+order['id']+' to decline page changes: ')
@@ -152,15 +157,29 @@ def review_orders(dry_run=False):
                 confirmation=input('Confirm vendor, amount, capture and dates above. Type REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}"+': ')
                 if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
                 continue
-            if choice!='a':continue
-            planning=planning or Planning();formatted=planning.read();raw=planning.read('FORMULA')
-            plan=make_plan(order,formatted[0],formatted[1:],raw[1:])
-            print('Vendor page:',plan['oldSlug'],'→',plan['slug'])
-            for change in plan['updates']+plan['files']:print(f"{change.get('header',change.get('filename'))}:\n  Previous: {change['before']}\n  Proposed: {change['after']}")
-            if input('Type APPROVE to accept these exact changes: ')!='APPROVE':continue
+            if choice=='':
+                print('NOT APPROVED: order remains pending; no order or profile changes were written.')
+                continue
+            if choice!='a':raise RuntimeError('Unrecognized review choice; nothing approved. Build stopped.')
             review=save(order,dict(state='approved',plan=plan,businessName=plan['businessName'],pageUrl='https://www.edgeofliberty.us/'+plan['slug']+'/'))
-        planning=planning or Planning();planning.apply(review['plan']);apply_files(review['plan'])
-        review['state']='applied';save(order,review)
+        apply_approval(order,review,planning or Planning())
+
+def apply_approval(order,review,planning):
+        if review['plan'].get('schemaVersion')!=2:raise RuntimeError('Legacy approval plan requires explicit recovery; no spreadsheet writes attempted')
+        before_formulas=planning.read('FORMULA')
+        planning.apply(review['plan']);apply_files(review['plan'])
+        from approved_orders import apply as import_approved
+        import_approved(planning,order)
+        after_formulas=planning.read('FORMULA')
+        for i,row in enumerate(before_formulas):
+            for c,value in enumerate(row):
+                if str(value).startswith('=') and cell(after_formulas[i],c)!=value:raise RuntimeError('Planning booking formula changed; stop publication')
+        if order.get('kind')!='page_change':
+            effective=planning.read();headers=effective[0];vendor=effective[review['plan']['row']-9]
+            for date in order['quote']['dates']:
+                header=datetime.strptime(date,'%Y-%m-%d').strftime('%b-')+str(int(date[-2:]))
+                if not cell(vendor,headers.index(header)):raise RuntimeError('Order imported; Planning formula result not visible yet. Resume next run; do not re-pay.')
+        review=copy.deepcopy(review);review['state']='applied';save(order,review)
         print('Approved changes applied. Run the normal build to publish and verify before final email.')
 
 def stage_publication(root=ROOT):
@@ -195,5 +214,5 @@ def finish_publication():
             bridge('send',id=order['id'],kind='publication')
 
 if __name__=='__main__':
-    try:review_orders('--dry-run' in sys.argv)
+    try:review_orders('--dry-run' in sys.argv,interactive='--interactive' in sys.argv)
     except Exception as error:print('Online order processing stopped: '+str(error),file=sys.stderr);raise SystemExit(1)

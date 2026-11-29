@@ -19,7 +19,7 @@ class ReviewTests(unittest.TestCase):
         plan=orders.make_plan(order,HEADERS,[],[])
         self.assertTrue(plan['new']);self.assertEqual(plan['row'],10)
         values={u['header']:u['after'] for u in plan['updates']}
-        self.assertEqual(values['order email'],'vendor@example.com');self.assertEqual(values['May-30'],'Paid')
+        self.assertEqual(values['order email'],'vendor@example.com');self.assertNotIn('May-30',values)
         self.assertNotIn('May-16',values)
     def test_failed_application_blocks_publication(self):
         order,_=fixture()
@@ -27,14 +27,14 @@ class ReviewTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'incomplete'):orders.stage_publication()
     def test_individual_preserves_existing_dates_and_good_profile(self):
         order,row=fixture();plan=orders.make_plan(order,HEADERS,[row],[row])
-        self.assertEqual([(x['header'],x['after']) for x in plan['updates']],[('May-30','Paid')]);self.assertEqual(plan['files'],[])
+        self.assertEqual(plan['updates'],[]);self.assertEqual(plan['files'],[])
         row[HEADERS.index('May-30')]='Shared'
         with self.assertRaisesRegex(RuntimeError,'already occupied'):orders.make_plan(order,HEADERS,[row],[row])
     def test_season_pass_uses_authoritative_column(self):
         order,row=fixture();order['quote']['annual']=True
-        with self.assertRaisesRegex(RuntimeError,'Season-pass conflict'):orders.make_plan(order,HEADERS,[row],[row])
+        with self.assertRaisesRegex(RuntimeError,'Annual approval blocked'):orders.make_plan(order,HEADERS,[row],[row])
         row[HEADERS.index('May-16')]=''
-        plan=orders.make_plan(order,HEADERS,[row],[row]);self.assertEqual([u['header'] for u in plan['updates']],['Season Pass'])
+        with self.assertRaisesRegex(RuntimeError,'Annual approval blocked'):orders.make_plan(order,HEADERS,[row],[row])
     def test_page_only_changes_have_no_booking_updates_and_preserve_paragraphs(self):
         order,row=fixture();order.update(kind='page_change',review='edit')
         with tempfile.TemporaryDirectory() as d:
@@ -44,19 +44,47 @@ class ReviewTests(unittest.TestCase):
             orders.apply_files(plan,root);orders.apply_files(plan,root)
             self.assertEqual((root/'original/description.txt').read_text(),'New\n\nParagraph')
     def test_failed_sheet_write_is_resumable_and_never_marks_applied(self):
-        order,row=fixture();plan=orders.make_plan(order,HEADERS,[row],[row]);planning=orders.Planning.__new__(orders.Planning)
+        order,row=fixture();order.update(kind='page_change',review='edit');order['customer']['shortDescription']='Changed';plan=orders.make_plan(order,HEADERS,[row],[row]);planning=orders.Planning.__new__(orders.Planning)
         planning.book='mock';planning.client=MagicMock();planning.read=lambda mode:[HEADERS,row]
         planning.client.spreadsheets().batchUpdate().execute.side_effect=RuntimeError('write failed')
         with self.assertRaisesRegex(RuntimeError,'write failed'):planning.apply(plan)
-        after=row.copy();after[HEADERS.index('May-30')]='Paid';planning.read=lambda mode:[HEADERS,after]
+        after=row.copy();
+        for u in plan['updates']:after[u['column']]=u['after']
+        planning.read=lambda mode:[HEADERS,after]
         planning.client.reset_mock();planning.apply(plan);planning.client.spreadsheets().batchUpdate.assert_not_called()
+    def test_save_requires_verified_persistence(self):
+        order,_=fixture();review={'state':'approved','plan':{'schemaVersion':2}}
+        for response in [None,{},dict(state='approved',version=1,plan={})]:
+            with patch.object(orders,'bridge',return_value=response):
+                with self.assertRaisesRegex(RuntimeError,'persistence not verified'):orders.save(order,review)
+        with patch.object(orders,'bridge',side_effect=RuntimeError('write failed')):
+            with self.assertRaisesRegex(RuntimeError,'write failed'):orders.save(order,review)
+    def test_remote_automatic_approval_persists_before_application(self):
+        order,row=fixture();planning=MagicMock();planning.read.return_value=[HEADERS,row]
+        calls=[]
+        def saved(order,review):calls.append('saved');return dict(review,version=1)
+        with patch.object(orders,'finish_publication'),patch.object(orders,'bridge',return_value=[{'order':order,'review':None}]),patch.object(orders.sys.stdin,'isatty',return_value=True),patch.object(orders,'Planning',return_value=planning),patch('builtins.input',return_value='a') as prompt,patch.object(orders,'save',side_effect=saved),patch.object(orders,'apply_approval',side_effect=lambda *a:calls.append('applied')):
+            orders.review_orders();prompt.assert_not_called();self.assertEqual(calls,['saved','applied'])
+    def test_failed_approval_never_applies_or_reports_success(self):
+        order,row=fixture();planning=MagicMock();planning.read.return_value=[HEADERS,row]
+        with patch.object(orders,'finish_publication'),patch.object(orders,'bridge',return_value=[{'order':order,'review':None}]),patch.object(orders.sys.stdin,'isatty',return_value=True),patch.object(orders,'Planning',return_value=planning),patch('builtins.input',return_value='a'),patch.object(orders,'save',side_effect=RuntimeError('write failed')),patch.object(orders,'apply_approval') as apply:
+            with self.assertRaisesRegex(RuntimeError,'write failed'):orders.review_orders()
+            apply.assert_not_called()
+    def test_planning_rejects_legacy_paid_cell_writes(self):
+        planning=orders.Planning.__new__(orders.Planning)
+        with self.assertRaisesRegex(RuntimeError,'Unsafe legacy'):planning.apply({'updates':[{'header':'Oct-3','after':'Paid'}]})
+    def test_profile_formulas_are_not_overwritten(self):
+        order,row=fixture();order.update(kind='page_change',review='edit');order['customer']['contactName']='Changed'
+        raw=row.copy();raw[HEADERS.index('order name')]='=lookup()'
+        plan=orders.make_plan(order,HEADERS,[row],[raw]);planning=orders.Planning.__new__(orders.Planning);planning.read=lambda mode:[HEADERS,raw]
+        with self.assertRaisesRegex(RuntimeError,'overwrite a Planning formula'):planning.apply(plan)
     def test_delayed_publication_retains_email_without_polling(self):
         order,_=fixture();review={'state':'awaiting_publication','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
         with patch.object(orders,'bridge',return_value=[{'order':order,'review':review}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='old content')) as request:
             orders.finish_publication();self.assertEqual(bridge.call_count,1);request.assert_called_once()
     def test_publication_marker_required_before_final_mail(self):
         order,_=fixture();review={'state':'awaiting_publication','version':2,'marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
-        with patch.object(orders,'bridge',side_effect=[[{'order':order,'review':review}],{**review,'state':'published'},{}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='<!-- eol-approved:abc -->')):
+        with patch.object(orders,'bridge',side_effect=[[{'order':order,'review':review}],{**review,'state':'published','version':3},{}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='<!-- eol-approved:abc -->')):
             orders.finish_publication();self.assertEqual([c.args[0] for c in bridge.call_args_list],['list','save','send'])
 class RenameTests(unittest.TestCase):
     def test_multiple_renames_preserve_content_and_redirects_across_rebuilds(self):

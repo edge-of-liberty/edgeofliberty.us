@@ -15,9 +15,13 @@ class BookingPublicationTests(unittest.TestCase):
   def booking():
    calls.append('booking')
    if fail_booking:raise RuntimeError('denied')
-  with patch('sys.argv',['build',command]),patch.object(build,'check_destination'),patch.object(build,'build_eol'),patch.object(build,'build_standalone'),patch.object(build,'publish',side_effect=publish),patch.object(build,'publish_booking_snapshot',side_effect=booking),patch.object(build,'sync_sitemap_sheet',side_effect=lambda:calls.append('sitemap')),contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+  with patch('sys.argv',['build',command]),patch.object(build,'check_destination'),patch.object(build,'process_online_orders'),patch.object(build,'build_eol'),patch.object(build,'build_standalone'),patch.object(build,'publish',side_effect=publish),patch.object(build,'publish_booking_snapshot',side_effect=booking),patch.object(build,'sync_sitemap_sheet',side_effect=lambda:calls.append('sitemap')),contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
    build.main()
   return calls
+ def test_approval_failure_blocks_build_and_push(self):
+  with patch('sys.argv',['build','eol']),patch.object(build,'process_online_orders',side_effect=RuntimeError('approval not persisted')),patch.object(build,'build_eol') as generate,patch.object(build,'publish') as publish:
+   with self.assertRaisesRegex(RuntimeError,'approval not persisted'):build.main()
+   generate.assert_not_called();publish.assert_not_called()
  def test_normal_all_includes_snapshot_after_website_push(self):
   self.assertEqual(self.run_main('all'),['eol','booking','chh','sitemap'])
  def test_snapshot_failure_is_visible_even_if_website_push_succeeded(self):

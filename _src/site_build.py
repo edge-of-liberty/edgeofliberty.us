@@ -29,6 +29,7 @@ OBSOLETE_CHH_SOURCES = {
     *{f'{slug}/rentedUntil.txt' for slug in ('blue', 'green', 'purple', 'teal')},
 }
 TOOL_FILES = {
+    '_src/approved_orders.py', '_src/test_approved_orders.py',
     '_src/online_orders.py', '_src/vendor_identity.py', '_src/test_online_orders.py', '_src/process_orders.sh',
     '_src/build.sh', '_src/build_chh.py', '_src/build_dates.py', '_src/build_home.py',
     '_src/build_permits.py', '_src/build_vendors.py', '_src/parse_csv.py',
@@ -347,6 +348,13 @@ def sync_sitemap_sheet():
     run(*command, SRC / 'sync_sitemap_sheet.py', '--write')
 
 
+def process_online_orders():
+    # Running the publishing build is organizer approval; no terminal required.
+    command=[str(ROOT/'.venv-sheets/bin/python'),'-B',str(SRC/'online_orders.py')]
+    if sys.platform=='darwin':command=['/usr/bin/arch','-arm64',*command]
+    run(*command)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=['all', 'build-only', 'eol', 'chh-site', 'chh-build', 'vendors', 'dates', 'home', 'chh', 'permits', 'staging-preview'])
@@ -367,6 +375,8 @@ def main():
     targets = []
     if args.command in {'all', 'build-only', 'chh-site', 'chh-build'}:
         check_destination(destination)
+    if args.command in {'all','eol'}:
+        process_online_orders()  # Failure prevents build, push and publication.
     if args.command in {'all', 'build-only', 'eol'}:
         build_eol(as_of)
         targets.append((ROOT, 'eol'))
