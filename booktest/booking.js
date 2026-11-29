@@ -1,3 +1,4 @@
+import {canReview,withDisabledButtons} from './review-state.js';
 import {loadPayPal,mountCheckout,paymentCallbacks} from './checkout.js';
 const api='https://6hy5v6405n5f1br8.dyb.lambda-web.us-east-2.on.aws/v1/vendors/eol/';
 const params=new URLSearchParams(location.search),internal=params.get('flow')==='internal';
@@ -12,15 +13,20 @@ sandboxKey.value=sessionStorage.getItem('eol-sandbox-key')||'';
 sandboxKey.oninput=()=>sessionStorage.setItem('eol-sandbox-key',sandboxKey.value);
 $('clear-sandbox').onclick=()=>{sessionStorage.removeItem('eol-sandbox-key');sessionStorage.removeItem(storageKey);location.assign('/booktest/');};
 const save=()=>sessionStorage.setItem(storageKey,JSON.stringify({token,registration}));
-const messages={vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'Current planning information is unavailable. No payment has been taken.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'A registration is already pending for this business. Please finish or cancel it first.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'This test flow is restricted to approved test email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. Use Check payment status.',test_not_authorized:'Internal-test authorization was not accepted.'};
+const messages={vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'Current planning information is unavailable. No payment has been taken.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'This test flow is restricted to approved test email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. Use Check payment status.',test_not_authorized:'Internal-test authorization was not accepted.'};
 async function call(path,method='GET',data){
  const response=await fetch(api+path+(internal?'?flow=internal':''),{method,headers:{...(sandboxKey.value?{'X-EOL-Sandbox-Key':sandboxKey.value}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{}),...(internal&&form.elements.testKey.value?{'X-EOL-Test-Key':form.elements.testKey.value}:{})},...(data?{body:JSON.stringify(data)}:{})});
  const result=await response.json();if(!response.ok)throw new Error(messages[result.error]||'Registration could not be completed. Your information is still here. Do not submit another payment if one may be pending.');return result;
 }
 async function action(fn){
- const buttons=[...document.querySelectorAll('#vendor-booking button')];buttons.forEach(b=>b.disabled=true);
- try{await fn();}catch(e){notice(e.message);}finally{buttons.forEach(b=>b.disabled=b.dataset.locked==='true');}
+ return withDisabledButtons([...document.querySelectorAll('#vendor-booking button')],fn,notice);
 }
+function updateReview(){
+ const selected=[...$('dates').querySelectorAll('input:checked:not(:disabled)')];
+ const enabled=canReview(profile,form.elements.annual.checked,selected);
+ $('review-order').dataset.locked=String(!enabled);$('review-order').disabled=!enabled;
+}
+
 function line(parent,text){const p=document.createElement('p');p.textContent=text;parent.append(p);}
 $('email-form').onsubmit=event=>{event.preventDefault();action(async()=>{const data=Object.fromEntries(new FormData(event.target));const result=await call('challenge','POST',data);challenge=result.challenge;$('code-form').hidden=false;notice(result.message);$('code-form').elements.code.focus();});};
 $('code-form').onsubmit=event=>{event.preventDefault();action(async()=>{profile=await call('verify','POST',{challenge,code:event.target.elements.code.value});token=profile.token;save();renderProfile();});};
@@ -35,9 +41,8 @@ function renderProfile(){
  $('annual-choice').hidden=profile.existing.annual||profile.existing.dates.length>0;
  $('internal-test').hidden=!internal;
  renderDates();reviewChanged();
- notice(profile.pending?'You have a pending registration. Finish or cancel it before starting another.':profile.existing.annual?'Your full season is already booked.':'Choose your dates, then review the current price.');
- $('review-order').dataset.locked=String(profile.existing.annual||profile.pending);
- $('review-order').disabled=profile.existing.annual||profile.pending;
+ notice(profile.pending?'An unpaid checkout is still holding dates. Finish or cancel it in the original tab; unused checkout holds expire after 15 minutes.':profile.existing.annual?'Your full season is already booked.':'Choose your dates, then review the current price.');
+ updateReview();
 }
 function renderDates(){
  const chosen=new Set([...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value));$('dates').replaceChildren();
@@ -49,7 +54,8 @@ function reviewChanged(){
  for(const key of ['name','contactName','phone','description','products'])form.elements[key].required=!profile.vendor||(key==='name'&&editing);
 }
 
-form.elements.annual.onchange=renderDates;
+form.elements.annual.onchange=()=>{renderDates();updateReview();};
+$('dates').onchange=updateReview;
 form.querySelectorAll('[name=review]').forEach(el=>el.onchange=reviewChanged);
 form.onsubmit=event=>{event.preventDefault();action(async()=>{selection=Object.fromEntries(new FormData(form));delete selection.testKey;selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Authorized test total: $0 — TEST / COMPLIMENTARY':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='Authorized internal testing skips PayPal and creates no real bookings.';$('pay').textContent='Complete complimentary test';}notice('Review your selection before paying.');await preparePayment();});};
 $('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;};
@@ -101,10 +107,11 @@ function renderResult(result){
  const paid=result.state==='paid';$('result-title').textContent=paid?(result.mode==='live'?"You're booked!":'Test registration completed'):'Registration: '+result.state.replaceAll('_',' ');
  line($('result-details'),'Confirmation reference: '+result.id);line($('result-details'),'Dates: '+result.quote.dates.join(', '));
  line($('result-details'),result.mode==='complimentary'?'TEST — COMPLIMENTARY':money(result.quote.amountMinor)+(result.mode==='sandbox'?' — SANDBOX TEST':''));
+ if(result.state==='expired')line($('result-details'),'This unpaid checkout expired. No payment was confirmed; you can start another registration.');
  if(paid)line($('result-details'),Object.values(result.notifications).length===2&&Object.values(result.notifications).every(x=>x==='accepted')?'Confirmation emails accepted for delivery.':'Registration recorded. Email delivery is not yet confirmed; retain this reference.');
  if(result.state==='awaiting_approval'){const button=document.createElement('button');button.textContent='Return to secure payment';button.onclick=()=>action(()=>resumePayment(result));$('result-details').append(button);}
- $('start-new').hidden=!['paid','cancelled','failed'].includes(result.state);
- $('capture').hidden=result.state!=='awaiting_approval';$('cancel').hidden=result.state!=='awaiting_approval';$('check-status').hidden=['paid','cancelled'].includes(result.state);
+ $('start-new').hidden=!['paid','cancelled','expired','failed'].includes(result.state);
+ $('capture').hidden=result.state!=='awaiting_approval';$('cancel').hidden=result.state!=='awaiting_approval';$('check-status').hidden=['paid','cancelled','expired'].includes(result.state);
  notice(paid?'Keep your confirmation reference for your records.':'No paid confirmation is issued until payment is verified.');
 }
 $('capture').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration+'/capture','POST',{})));
