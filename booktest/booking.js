@@ -1,12 +1,13 @@
-import {vendorView,previewPath,confirmationView,registrationSession} from './vendor-view.js';
+import {vendorView,previewPath,confirmationView,registrationSession,resetRegistrationSessions} from './vendor-view.js';
 import {canReview,withDisabledButtons} from './review-state.js';
 import {loadPayPal,mountCheckout,paymentCallbacks} from './checkout.js';
 const api='https://6hy5v6405n5f1br8.dyb.lambda-web.us-east-2.on.aws/v1/vendors/eol/';
 const params=new URLSearchParams(location.search),internal=params.get('flow')==='internal';
 const storageKey='eol-registration-'+(internal?'internal':'paypal');
 const $=id=>document.getElementById(id),form=$('registration-form');
+const resetApplied=resetRegistrationSessions(sessionStorage,location.pathname,params);
 const saved=registrationSession(sessionStorage,storageKey,params.get('manage')==='1');
-if(params.get('manage')==='1'){params.delete('manage');history.replaceState(null,'',location.pathname+(params.size?'?'+params.toString():''));}
+if(resetApplied||params.get('manage')==='1'){params.delete('manage');history.replaceState(null,'',location.pathname+(params.size?'?'+params.toString():''));}
 let token=saved.token||'',registration=saved.registration||'',profile,challenge,selection,priced,requestId,checkout;
 const notice=message=>{$('notice').textContent=message;};
 const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100);

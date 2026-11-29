@@ -49,3 +49,20 @@ test('manage registration discards saved authentication and requires verificatio
  assert.match(html,/href="\/">Return to The Edge of Liberty/);
  assert.match(html,/href="\/booktest\/\?manage=1"/);
 });
+
+const {resetRegistrationSessions}=await load('vendor-view.js');
+test('booktest reset clears both local sessions and removes only the reset flag',()=>{
+ const values=new Map([['eol-registration-paypal','old checkout'],['eol-registration-internal','old internal'],['unrelated','keep']]);
+ const storage={getItem:k=>values.get(k),removeItem:k=>values.delete(k)};
+ const params=new URLSearchParams('reset=1&flow=internal');
+ assert.equal(resetRegistrationSessions(storage,'/booktest/',params),true);
+ assert.deepEqual([...values],[['unrelated','keep']]);assert.equal(params.toString(),'flow=internal');
+ assert.deepEqual(registrationSession(storage,'eol-registration-paypal'),{});
+ assert.deepEqual(registrationSession(storage,'eol-registration-internal'),{});
+});
+test('reset is inert on book and without the exact opt-in',()=>{
+ const storage={removeItem:()=>assert.fail('must not clear state')};
+ for(const [path,query] of [['/book/','reset=1'],['/booktest/','reset=0'],['/','reset=1']]){
+  const params=new URLSearchParams(query);assert.equal(resetRegistrationSessions(storage,path,params),false);assert.equal(params.toString(),query);
+ }
+});

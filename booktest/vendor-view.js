@@ -16,3 +16,9 @@ export function registrationSession(storage,key,fresh=false){
  if(fresh){storage.removeItem(key);return {};}
  try{return JSON.parse(storage.getItem(key)||'{}');}catch{return {};}
 }
+
+export function resetRegistrationSessions(storage,path,params){
+ if(path!=='/booktest/'||params.get('reset')!=='1')return false;
+ for(const key of ['eol-registration-paypal','eol-registration-internal'])storage.removeItem(key);
+ params.delete('reset');return true;
+}
