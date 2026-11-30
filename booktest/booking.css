@@ -34,3 +34,5 @@
 @media(max-width:800px){#vendor-booking .booking-layout:has(.page-preview:not([hidden])){grid-template-columns:1fr}#vendor-booking .page-preview{position:static;grid-row:1}#vendor-booking #vendor-frame{height:60vh}#vendor-booking .intent-actions button{flex:1}#vendor-booking .profile-links{grid-template-columns:1fr}}
 
 main:has(#vendor-booking){max-width:1280px;padding-top:1.5rem}#vendor-booking #notice{margin-bottom:1rem}#vendor-booking fieldset{margin:1rem 0}
+
+#vendor-booking #vendor-description,#vendor-booking #vendor-products{margin:0 0 1rem}#vendor-booking #description-help,#vendor-booking #products-help{line-height:1.5;margin:-.5rem 0 .5rem}#vendor-booking #seo-tip{line-height:1.5;margin:.5rem 0 1rem}

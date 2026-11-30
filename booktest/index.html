@@ -48,8 +48,13 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
       <label>Contact phone <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
       <label>Short description <textarea name="shortDescription" rows="2" aria-describedby="short-description-help"></textarea></label>
       <p id="short-description-help" class="field-help">A short introduction to your business.</p>
-      <label>Full business description <textarea name="description" rows="5"></textarea></label>
-      <label>Products or services <textarea name="products"></textarea></label>
+      <label for="vendor-description">About the vendor</label>
+      <p id="description-help" class="field-help">Tell visitors who you are, where you're based, and what makes your business special. A descriptive introduction can help search engines understand your business and show your page in relevant searches.</p>
+      <textarea id="vendor-description" name="description" rows="5" aria-describedby="description-help seo-tip"></textarea>
+      <label for="vendor-products">Products and services</label>
+      <p id="products-help" class="field-help">Describe what you make, sell, or offer. Be specific! Mentioning your products, specialties, and services helps customers find what they're looking for and gives search engines more useful information about your business.</p>
+      <textarea id="vendor-products" name="products" aria-describedby="products-help seo-tip"></textarea>
+      <p id="seo-tip" class="field-help">SEO tip: Write naturally, using words customers might search for. You don't need to repeat keywords or know anything about SEO.</p>
       <div class="profile-links">
         <label>Website <input name="website" inputmode="url"></label>
         <label>Online store <input name="store" inputmode="url"></label>

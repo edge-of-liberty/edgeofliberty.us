@@ -65,7 +65,7 @@ function renderDates(){
 function reviewChanged(){
  const editing=!profile.vendor||form.elements.review.value==='edit';
  $('questionnaire').hidden=!editing;
- for(const key of ['name','contactName','phone','description','products'])form.elements[key].required=!profile.vendor||(key==='name'&&editing);
+ for(const key of ['name','contactName','phone'])form.elements[key].required=!profile.vendor||(key==='name'&&editing);
 }
 
 form.elements.annual.onchange=()=>{renderDates();updateReview();};

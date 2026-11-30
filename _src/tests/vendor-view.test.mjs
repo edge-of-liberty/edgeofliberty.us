@@ -66,3 +66,17 @@ test('reset is inert on book and without the exact opt-in',()=>{
   const params=new URLSearchParams(query);assert.equal(resetRegistrationSessions(storage,path,params),false);assert.equal(params.toString(),query);
  }
 });
+
+test('shared questionnaire includes accessible SEO guidance and optional text fields',()=>{
+ const html=readFileSync(new URL('../../booktest/index.html',import.meta.url),'utf8');
+ const js=readFileSync(new URL('../../booktest/booking.js',import.meta.url),'utf8');
+ for(const [field,id] of [['description','description-help'],['products','products-help']]){
+  const tag=html.match(new RegExp('<textarea[^>]*name="'+field+'"[^>]*>'))[0];
+  assert.doesNotMatch(tag,/required/);assert.ok(tag.includes('aria-describedby="'+id+' seo-tip"'));
+  assert.ok(html.indexOf('id="'+id+'"')<html.indexOf(tag));
+ }
+ assert.match(html,/Tell visitors who you are, where you're based, and what makes your business special\./);
+ assert.match(html,/Mentioning your products, specialties, and services helps customers/);
+ assert.match(html,/SEO tip: Write naturally, using words customers might search for\./);
+ assert.doesNotMatch(js,/\['name','contactName','phone','description','products'\]/);
+});
