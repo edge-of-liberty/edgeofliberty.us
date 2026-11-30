@@ -132,9 +132,6 @@ def render_markdownish(text):
 
 with open(BUILD_JSON, encoding="utf-8") as f:
     data = json.load(f)
-    print("[DEBUG] Total vendors:", len(data.get("vendors", [])), file=sys.stderr)
-    for v in data.get("vendors", []):
-        print("[DEBUG] RAW type field for", v.get("name"), "=>", repr(v.get("type")), type(v.get("type")), file=sys.stderr)
 
 # Identity ingestion is independent of annual directory/publication eligibility.
 identity_vendors = data["vendors"]
@@ -144,8 +141,6 @@ page_vendors = [v for v in identity_vendors
                 if v in directory_vendors or os.path.isfile(os.path.join(ROOT, v["slug"], "index.html"))]
 regular_vendors = [v for v in page_vendors if v.get("type") != "Sponsor"]
 sponsors = [v for v in directory_vendors if v.get("type") == "Sponsor"]
-print("[DEBUG] Regular vendors:", [v.get("name") for v in regular_vendors], file=sys.stderr)
-print("[DEBUG] Sponsors:", [v.get("name") for v in sponsors], file=sys.stderr)
 
 # Scaffold step: ensure directories and description.txt for regular vendors
 for v in regular_vendors:
@@ -156,7 +151,6 @@ for v in regular_vendors:
     if not os.path.exists(desc_path):
         with open(desc_path, "w", encoding="utf-8") as f:
             pass
-    print(f"[DEBUG] Scaffolded vendor dir: {slug}", file=sys.stderr)
 
 # Generate vendors dropdown include (alphabetical, scrollable)
 includes_dir = os.path.join(ROOT, "_includes")
