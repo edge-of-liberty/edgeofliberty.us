@@ -275,13 +275,16 @@ for v in regular_vendors:
             )
             f.write(f'<p class="vendor-lead">{lead}</p>\n')
 
-        products_path=os.path.join(ROOT,slug,'products.txt')
-        if os.path.isfile(products_path):
-            products=open(products_path,encoding='utf-8').read()
-            if products.strip():f.write('<h2>Products and services</h2>'+render_markdownish(products))
-        # Vendor's own write-up (only when it adds copy beyond the one-line description)
-        if file_text and file_text.strip() != short_desc:
-            f.write(render_markdownish(file_text))
+        # Match the registration editor; omit empty sections and their headings.
+        for filename,heading in [('description.txt','About the vendor'),('products.txt','Products and services')]:
+            path=os.path.join(src_dir,filename)
+            if os.path.isfile(path):
+                with open(path,encoding='utf-8') as content_file:
+                    content=content_file.read()
+                if content.strip():
+                    f.write(f'<section class="vendor-profile-section"><h2>{heading}</h2>\n')
+                    f.write(render_markdownish(content))
+                    f.write('\n</section>\n')
 
         # Contact & Links block
         contact_fields = [

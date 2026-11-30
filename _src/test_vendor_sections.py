@@ -1,0 +1,43 @@
+"""Exercise the real generator without Sheets, payments or publication."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+GENERATOR=Path(__file__).with_name('build_vendors.py')
+class VendorSectionsTests(unittest.TestCase):
+    def render(self,description,products):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);vendor=root/'fixture';vendor.mkdir()
+            sources={'description.txt':description,'products.txt':products}
+            for name,text in sources.items():
+                if text is not None:(vendor/name).write_text(text)
+            data=root/'build.json'
+            data.write_text(json.dumps({'vendors':[{'name':'Fixture','slug':'fixture','short_description':'About text','dates':[]}],'dates':{}}))
+            subprocess.run([sys.executable,str(GENERATOR),str(root),str(data)],check=True,capture_output=True,text=True)
+            for name,text in sources.items():
+                if text is not None:self.assertEqual((vendor/name).read_text(),text)
+            return (vendor/'index.html').read_text()
+    def test_both_populated_in_editor_order_even_when_description_matches_summary(self):
+        html=self.render('About text','Products text\n- Handmade items')
+        self.assertLess(html.index('<h2>About the vendor</h2>'),html.index('<h2>Products and services</h2>'))
+        self.assertIn('<p>About text</p>',html);self.assertIn('<li>Handmade items</li>',html)
+    def test_description_only_legacy_page(self):
+        for products in [None,'',' \n\t']:
+            with self.subTest(products=products):
+                html=self.render('About text',products)
+                self.assertIn('<h2>About the vendor</h2>',html);self.assertNotIn('<h2>Products and services</h2>',html)
+    def test_products_only(self):
+        for description in [None,'',' \n\t']:
+            with self.subTest(description=description):
+                html=self.render(description,'Products text')
+                self.assertNotIn('<h2>About the vendor</h2>',html);self.assertIn('<h2>Products and services</h2>',html)
+    def test_both_missing_empty_or_whitespace(self):
+        for description,products in [(None,None),('',''),(' \n','\t '),(None,' ')]:
+            with self.subTest(description=description,products=products):
+                html=self.render(description,products)
+                self.assertNotIn('class="vendor-profile-section"',html)
+                self.assertNotIn('<h2>About the vendor</h2>',html);self.assertNotIn('<h2>Products and services</h2>',html)
+if __name__=='__main__':unittest.main()
