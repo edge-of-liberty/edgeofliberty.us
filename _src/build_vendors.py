@@ -282,7 +282,7 @@ for v in regular_vendors:
                 with open(path,encoding='utf-8') as content_file:
                     content=content_file.read()
                 if content.strip():
-                    f.write(f'<section class="vendor-profile-section"><h2>{heading}</h2>\n')
+                    f.write(f'<section class="vendor-profile-section"><h3>{heading}</h3>\n')
                     f.write(render_markdownish(content))
                     f.write('\n</section>\n')
 
