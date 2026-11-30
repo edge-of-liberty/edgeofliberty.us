@@ -36,3 +36,5 @@
 main:has(#vendor-booking){max-width:1280px;padding-top:1.5rem}#vendor-booking #notice{margin-bottom:1rem}#vendor-booking fieldset{margin:1rem 0}
 
 #vendor-booking #vendor-description,#vendor-booking #vendor-products{margin:0 0 1rem}#vendor-booking #description-help,#vendor-booking #products-help{line-height:1.5;margin:-.5rem 0 .5rem}#vendor-booking #seo-tip{line-height:1.5;margin:.5rem 0 1rem}
+
+#vendor-booking .field-requirement{font-size:.8rem;font-weight:400;color:#4b5563;margin-left:.3rem}#vendor-booking .field-error{color:#9b1c1c;font-size:.95rem;margin:.3rem 0 1rem}#vendor-booking [aria-invalid=true]{border-color:#9b1c1c}#vendor-booking #saved-information{margin:.5rem 0 1rem}

@@ -11,18 +11,18 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
   <details id="sandbox-access" hidden>
     <summary>Private access</summary>
     <p>Enter your access key if provided by the organizer.</p>
-    <label>Access key <input id="sandbox-key" type="password" autocomplete="off"></label>
+    <label>Access key <span class="field-requirement">Optional</span> <input id="sandbox-key" type="password" autocomplete="off"></label>
     <p>The key is kept in this browser tab for the PayPal return. Use “Clear access” when finished.</p>
     <button id="clear-sandbox" type="button">Clear access</button>
   </details>
   <div class="booking-layout"><div class="booking-controls">
   <form id="email-form">
-    <label>Your email address <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <label>Your email address <span class="field-requirement">Required</span> <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
     <label class="honeypot" aria-hidden="true">Leave this blank <input name="website" tabindex="-1" autocomplete="off"></label>
     <button>Send verification code</button>
   </form>
   <form id="code-form" hidden>
-    <label>Code from your email <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+    <label>Code from your email <span class="field-requirement">Required</span> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
     <button>Verify email</button>
   </form>
   <form id="registration-form" hidden>
@@ -43,40 +43,45 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <input type="hidden" name="review" value="good">
     <input type="checkbox" name="pageOnly" hidden>
     <div id="questionnaire">
-      <label>Business name <input name="name" required maxlength="160" autocomplete="organization"></label>
-      <label>Contact name <input name="contactName" maxlength="100" autocomplete="name"></label>
-      <label>Contact phone <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
-      <label>Short description <textarea name="shortDescription" rows="2" aria-describedby="short-description-help"></textarea></label>
+      <h3>Registration information</h3>
+      <p id="saved-information" class="field-help" hidden>Your saved details are filled in. Update only what has changed.</p>
+      <label>Business name <span class="field-requirement">Required</span> <input name="name" required maxlength="160" autocomplete="organization"></label>
+      <label>Contact name <span class="field-requirement">Required</span> <input name="contactName" maxlength="100" autocomplete="name"></label>
+      <label>Contact phone <span class="field-requirement">Required</span> <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
+      <h3>Optional vendor-page content</h3>
+      <label>Short description <span class="field-requirement">Optional</span> <textarea name="shortDescription" rows="2" aria-describedby="short-description-help"></textarea></label>
       <p id="short-description-help" class="field-help">A short introduction to your business.</p>
-      <label for="vendor-description">About the vendor</label>
+      <label for="vendor-description">About the vendor <span class="field-requirement">Optional</span></label>
       <p id="description-help" class="field-help">Tell visitors who you are, where you're based, and what makes your business special. A descriptive introduction can help search engines understand your business and show your page in relevant searches.</p>
       <textarea id="vendor-description" name="description" rows="5" aria-describedby="description-help seo-tip"></textarea>
-      <label for="vendor-products">Products and services</label>
+      <label for="vendor-products">Products and services <span class="field-requirement">Optional</span></label>
       <p id="products-help" class="field-help">Describe what you make, sell, or offer. Be specific! Mentioning your products, specialties, and services helps customers find what they're looking for and gives search engines more useful information about your business.</p>
       <textarea id="vendor-products" name="products" aria-describedby="products-help seo-tip"></textarea>
       <p id="seo-tip" class="field-help">SEO tip: Write naturally, using words customers might search for. You don't need to repeat keywords or know anything about SEO.</p>
       <div class="profile-links">
-        <label>Website <input name="website" inputmode="url"></label>
-        <label>Online store <input name="store" inputmode="url"></label>
-        <label>Facebook <input name="facebook" inputmode="url"></label>
-        <label>Instagram <input name="instagram" inputmode="url"></label>
-        <label>YouTube <input name="youtube" inputmode="url"></label>
-        <label>TikTok <input name="tiktok" inputmode="url"></label>
-        <label>Public contact email <input name="publicEmail" type="email"></label>
-        <label>Public phone <input name="publicPhone" type="tel"></label>
+        <label>Website <span class="field-requirement">Optional</span> <input name="website" inputmode="url"></label>
+        <label>Online store <span class="field-requirement">Optional</span> <input name="store" inputmode="url"></label>
+        <label>Facebook <span class="field-requirement">Optional</span> <input name="facebook" inputmode="url"></label>
+        <label>Instagram <span class="field-requirement">Optional</span> <input name="instagram" inputmode="url"></label>
+        <label>YouTube <span class="field-requirement">Optional</span> <input name="youtube" inputmode="url"></label>
+        <label>TikTok <span class="field-requirement">Optional</span> <input name="tiktok" inputmode="url"></label>
+        <label>Public contact email <span class="field-requirement">Optional</span> <input name="publicEmail" type="email"></label>
+        <label>Public phone <span class="field-requirement">Optional</span> <input name="publicPhone" type="tel"></label>
       </div>
       <p id="photo-help"><strong>Need to change your photos?</strong> Email <a href="mailto:craft-fairs@edgeofliberty.us">craft-fairs@edgeofliberty.us</a> with your updated images or requests.</p>
       <p>We’ll review your changes before updating your published page.</p>
     </div>
     <fieldset id="purchase-controls">
-      <legend>Choose your dates</legend>
-      <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass</label>
+      <legend>Choose your dates <span class="field-requirement">Required for a purchase</span></legend>
+      <p class="field-help">Choose a season pass or at least one available date.</p>
+      <p id="dates-error" class="field-error" role="alert" hidden></p>
+      <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass <span class="field-requirement">Optional alternative to individual dates</span></label>
       <div id="dates" class="date-grid"></div>
     </fieldset>
     <fieldset id="internal-test" hidden>
       <legend>Complimentary registration</legend>
       <p>No PayPal transaction or real booking will be created.</p>
-      <label>Authorization key <input name="testKey" type="password" autocomplete="off"></label>
+      <label>Authorization key <span class="field-requirement">Required</span> <input name="testKey" type="password" autocomplete="off"></label>
     </fieldset>
     <button id="review-order">Review order</button>
   </form>
@@ -86,11 +91,11 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <p id="payment-explanation">Pay securely by credit or debit card without a PayPal account. Card fields are hosted by PayPal. Registration is confirmed only after payment is verified.</p>
     <div id="embedded-payment" hidden>
       <h3>Credit or debit card</h3>
-      <label>Cardholder name <input id="cardholder-name" autocomplete="cc-name"></label>
-      <label id="card-number-label">Card number</label><div id="card-number" class="card-field" aria-labelledby="card-number-label"></div>
+      <label>Cardholder name <span class="field-requirement">Optional</span> <input id="cardholder-name" autocomplete="cc-name"></label>
+      <label id="card-number-label">Card number <span class="field-requirement">Required for card payment</span></label><div id="card-number" class="card-field" aria-labelledby="card-number-label"></div>
       <div class="card-row">
-        <div><label id="card-expiry-label">Expiration date</label><div id="card-expiry" class="card-field" aria-labelledby="card-expiry-label"></div></div>
-        <div><label id="card-cvv-label">Security code</label><div id="card-cvv" class="card-field" aria-labelledby="card-cvv-label"></div></div>
+        <div><label id="card-expiry-label">Expiration date <span class="field-requirement">Required for card payment</span></label><div id="card-expiry" class="card-field" aria-labelledby="card-expiry-label"></div></div>
+        <div><label id="card-cvv-label">Security code <span class="field-requirement">Required for card payment</span></label><div id="card-cvv" class="card-field" aria-labelledby="card-cvv-label"></div></div>
       </div>
     </div>
     <button id="pay" disabled data-locked="true">Pay</button>
