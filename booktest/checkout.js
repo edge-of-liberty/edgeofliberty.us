@@ -37,7 +37,7 @@ export function paymentCallbacks({create, capture, approved, error, canceled}){
    return capturePromise;
   },
   onCancel(){canceled();},
-  onError(){error(new Error('The payment could not be completed. Check your card details, or check payment status if you already submitted payment.'));}
+  onError(){error(new Error('The payment could not be completed. We will check the existing payment automatically. Do not start another payment.'));}
  };
 }
 
@@ -56,8 +56,22 @@ export async function mountCheckout({sdk,callbacks,document=globalThis.document}
    if(!state.isFormValid)throw new Error('Please check your card number, expiration date and security code.');
    // Registration contact name is prefilled, but can differ from cardholder.
    try{await fields.submit({name:document.getElementById('cardholder-name').value});}
-   catch{throw new Error('Payment was not confirmed. Check your card details or use Check payment status before trying again.');}
+   catch{throw new Error('Payment was not confirmed. We will check the existing payment automatically before you try again.');}
   },
   async close(){await Promise.all([...inputs.map(field=>field.close()),buttons.close()]);}
  };
+}
+
+// Bounded browser-side recovery reads the same order; it never submits a charge.
+export function watchPayment({read,show,pending,schedule=setTimeout,cancel=clearTimeout,limit=12}){
+ let stopped=false,timer,attempts=0;
+ const tick=async()=>{
+  if(stopped)return;
+  try{const result=await read();if(stopped)return;show(result);
+   if(['paid','submitted','failed','cancelled','expired','review'].includes(result.state)||['CREATED','PAYER_ACTION_REQUIRED'].includes(result.paymentStatus)){stopped=true;return;}
+  }catch{if(stopped)return;}
+  attempts++;pending(attempts>=limit);
+  if(attempts<limit)timer=schedule(tick,5000);
+ };
+ void tick();return ()=>{stopped=true;cancel(timer);};
 }

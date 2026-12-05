@@ -10,7 +10,7 @@ export function previewPath(value){
 export function confirmationView(result){
  const pageOnly=result.state==='submitted'&&result.quote.amountMinor===0;
  const payment=result.quote.amountMinor>0&&result.mode!=='complimentary'&&!pageOnly;
- return {pageOnly,payment,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:['paid','submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?'Payment received — pending organizer approval':'Registration: '+result.state.replaceAll('_',' ')};
+ return {pageOnly,payment,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:['paid','submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?"Thank you! Your payment was received.":'Registration: '+result.state.replaceAll('_',' ')};
 }
 export function registrationSession(storage,key,fresh=false){
  if(fresh){storage.removeItem(key);return {};}
@@ -21,4 +21,13 @@ export function resetRegistrationSessions(storage,path,params){
  if(path!=='/booktest/'||params.get('reset')!=='1')return false;
  for(const key of ['eol-registration-paypal','eol-registration-internal'])storage.removeItem(key);
  params.delete('reset');return true;
+}
+
+export function profileNotice(profile){
+ return profile.approvalPending?'Your payment is recorded and is awaiting organizer approval. Additional purchases are blocked until review is complete.':profile.pending?'An unpaid checkout is still holding dates. Finish or cancel it in the original tab; unused checkout holds expire after 15 minutes.':profile.existing.annual?'':'Choose your dates, then review the current price.';
+}
+export function profileValues(profile){
+ const values={name:profile.vendor?.name||''};
+ for(const field of ['contactName','phone','shortDescription','description','products','website','store','facebook','instagram','youtube','tiktok','publicEmail','publicPhone'])values[field]=profile.vendor?.profile?.[field]||'';
+ return values;
 }

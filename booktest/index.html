@@ -17,12 +17,16 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
   </details>
   <div class="booking-layout"><div class="booking-controls">
   <form id="email-form">
+    <h2>Why do we ask you to verify your email?</h2>
+    <p>We want to make sure you're the only person who can make changes to your vendor page.</p>
+    <p>We'll email you a six-digit code to confirm it's really you. It only takes a moment!</p>
+    <p>Remember to use this same email address whenever you come back. That way, you can update your vendor page or sign up for more craft fair dates without starting over.</p>
     <label>Your email address <span class="field-requirement">Required</span> <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
     <label class="honeypot" aria-hidden="true">Leave this blank <input name="website" tabindex="-1" autocomplete="off"></label>
     <button>Send verification code</button>
   </form>
   <form id="code-form" hidden>
-    <label>Code from your email <span class="field-requirement">Required</span> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+    <label>Enter your 6-digit code <span class="field-requirement">Required</span> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
     <button>Verify email</button>
   </form>
   <form id="registration-form" hidden>
@@ -33,24 +37,26 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     </section>
     <p id="page-unavailable" hidden>Your vendor page is not published yet. You can still send us your updates.</p>
     <div id="vendor-actions" hidden>
-      <button id="vendor-page" type="button" class="secondary" hidden aria-controls="page-preview" aria-expanded="false">Review your existing vendor page</button>
+      <button id="vendor-page" type="button" class="secondary" hidden aria-controls="page-preview" aria-expanded="false">Preview my vendor page</button>
       <div class="intent-actions" aria-label="What would you like to do?">
-        <button id="choose-booking" type="button" aria-pressed="true">Book dates</button>
-        <button id="choose-page" type="button" class="secondary" aria-pressed="false">Update my vendor page</button>
+        <button id="choose-booking" type="button" class="secondary" aria-pressed="true">Book dates (with optional page changes)</button>
+        <button id="choose-page" type="button" aria-pressed="false">Edit my vendor page only</button>
       </div>
-      <button id="edit-profile" type="button" class="text-button" aria-expanded="false" aria-controls="questionnaire">Edit business information with this booking</button>
+      <button id="edit-profile" type="button" class="text-button" aria-expanded="false" aria-controls="questionnaire">Add page changes to this booking</button>
     </div>
     <input type="hidden" name="review" value="good">
     <input type="checkbox" name="pageOnly" hidden>
     <div id="questionnaire">
       <h3>Registration information</h3>
+      <p class="privacy-help">Private contact information — Used by The Edge of Liberty to manage your registration and contact you. Your contact name, registration phone number, and verified registration email will not appear on your public vendor page.</p>
       <p id="saved-information" class="field-help" hidden>Your saved details are filled in. Update only what has changed.</p>
       <label>Business name <span class="field-requirement">Required</span> <input name="name" required maxlength="160" autocomplete="organization"></label>
       <label>Contact name <span class="field-requirement">Required</span> <input name="contactName" maxlength="100" autocomplete="name"></label>
       <label>Contact phone <span class="field-requirement">Required</span> <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
-      <h3>Optional vendor-page content</h3>
-      <label>Short description <span class="field-requirement">Optional</span> <textarea name="shortDescription" rows="2" aria-describedby="short-description-help"></textarea></label>
-      <p id="short-description-help" class="field-help">A short introduction to your business.</p>
+      <h3>Your vendor page</h3>
+      <label>Short description <span class="field-requirement">Required</span> <input name="shortDescription" type="text" required aria-describedby="short-description-help short-description-counter"></label>
+      <p id="short-description-counter" class="character-counter" aria-live="polite">0/70</p>
+      <p id="short-description-help" class="field-help">Briefly describe what you sell or offer. We use this for your vendor page, search results, and Facebook shout-outs. Aim for 40–60 characters for best readability.</p>
       <label for="vendor-description">About the vendor <span class="field-requirement">Optional</span></label>
       <p id="description-help" class="field-help">Tell visitors who you are, where you're based, and what makes your business special. A descriptive introduction can help search engines understand your business and show your page in relevant searches.</p>
       <textarea id="vendor-description" name="description" rows="5" aria-describedby="description-help seo-tip"></textarea>
@@ -65,6 +71,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
         <label>Instagram <span class="field-requirement">Optional</span> <input name="instagram" inputmode="url"></label>
         <label>YouTube <span class="field-requirement">Optional</span> <input name="youtube" inputmode="url"></label>
         <label>TikTok <span class="field-requirement">Optional</span> <input name="tiktok" inputmode="url"></label>
+        <p class="privacy-help public-contact-help">Public contact information — These details will appear on your vendor page and may be visible in search engines. We recommend using a business email address and phone number rather than personal contact information. Leave these optional fields blank if you prefer not to share them.</p>
         <label>Public contact email <span class="field-requirement">Optional</span> <input name="publicEmail" type="email"></label>
         <label>Public phone <span class="field-requirement">Optional</span> <input name="publicPhone" type="tel"></label>
       </div>
@@ -100,7 +107,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     </div>
     <button id="pay" disabled data-locked="true">Pay</button>
     <div id="paypal-alternative" hidden><p>Or pay with PayPal</p><div id="paypal-buttons"></div></div>
-    <button id="payment-status" type="button" class="secondary" hidden>Check payment status</button>
+    <button id="payment-status" type="button" class="secondary" hidden>Payment confirmation</button>
     <button id="cancel-payment" type="button" class="secondary" hidden>Cancel unpaid registration</button>
     <button id="edit" type="button" class="secondary">Change selection</button>
   </section>
@@ -108,7 +115,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <h2 id="result-title">Registration status</h2>
     <div id="result-details"></div>
     <button id="capture" hidden>Complete approved payment</button>
-    <button id="check-status" hidden>Check payment status</button>
+    <button id="check-status" hidden>Payment confirmation</button>
     <p><a class="return-home" href="/">Return to The Edge of Liberty</a></p>
     <p><a id="manage-registration" href="/booktest/?manage=1" hidden>Manage my registration</a></p>
     <button id="cancel" hidden class="secondary">Cancel unpaid registration</button>

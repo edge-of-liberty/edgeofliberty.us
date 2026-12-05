@@ -11,7 +11,7 @@
 #vendor-booking #photo-help{margin:1rem 0}
 @media(max-width:600px){#vendor-booking .profile-links{grid-template-columns:1fr}#vendor-booking #email-form,#vendor-booking #code-form{padding:.85rem}}
 
-#vendor-booking .card-field{height:52px;border:1px solid #687382;border-radius:6px;background:#fff}
+#vendor-booking .card-field{min-height:78px;border:1px solid #687382;border-radius:6px;background:#fff}
 #vendor-booking .card-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
 #vendor-booking #embedded-payment,#vendor-booking #paypal-alternative{max-width:480px}
 #vendor-booking #pay{min-width:180px;font-weight:700}
@@ -38,3 +38,11 @@ main:has(#vendor-booking){max-width:1280px;padding-top:1.5rem}#vendor-booking #n
 #vendor-booking #vendor-description,#vendor-booking #vendor-products{margin:0 0 1rem}#vendor-booking #description-help,#vendor-booking #products-help{line-height:1.5;margin:-.5rem 0 .5rem}#vendor-booking #seo-tip{line-height:1.5;margin:.5rem 0 1rem}
 
 #vendor-booking .field-requirement{font-size:.8rem;font-weight:400;color:#4b5563;margin-left:.3rem}#vendor-booking .field-error{color:#9b1c1c;font-size:.95rem;margin:.3rem 0 1rem}#vendor-booking [aria-invalid=true]{border-color:#9b1c1c}#vendor-booking #saved-information{margin:.5rem 0 1rem}
+
+#vendor-booking .privacy-help{font-size:.95rem;line-height:1.5;color:#4b5563;margin:.5rem 0 1rem}#vendor-booking .public-contact-help{grid-column:1/-1}#vendor-booking .character-counter{font-size:.9rem;text-align:right;margin:-.5rem 0 1rem;color:#4b5563}
+
+/* Keep provider-owned frames in their layout boxes, away from payment actions. */
+#vendor-booking .card-field{position:relative;min-width:0;box-sizing:border-box;isolation:isolate}
+#vendor-booking .card-field iframe{display:block;width:100%!important;height:100%!important;max-width:100%;border:0;position:relative!important;inset:auto!important}
+#vendor-booking .card-row>div{min-width:0}
+#vendor-booking #pay{position:relative;clear:both;margin-top:1rem}

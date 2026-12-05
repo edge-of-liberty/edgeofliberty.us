@@ -1,11 +1,11 @@
 // Mirror the existing API questionnaire rules; availability stays server-authoritative.
 export const emailPattern=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/;
 export const profileLimits={contactName:100,phone:100,shortDescription:null,description:null,products:null,website:2048,store:2048,facebook:2048,instagram:2048,youtube:2048,tiktok:2048,publicEmail:254,publicPhone:100};
-export function requiredProfileFields(returning,editing=true){return editing?(returning?['name']:['name','contactName','phone']):[];}
+export function requiredProfileFields(returning,editing=true){return editing?(returning?['name','shortDescription']:['name','contactName','phone','shortDescription']):[];}
 export function validateProfile(values,{returning=false,editing=true}={}){
  if(!editing)return {};
  const errors={};
- for(const key of requiredProfileFields(returning,editing))if(!String(values[key]??'').trim())errors[key]=({name:'Enter your business name.',contactName:'Enter a contact name.',phone:'Enter a contact phone number.'})[key];
+ for(const key of requiredProfileFields(returning,editing))if(!String(values[key]??'').trim())errors[key]=({name:'Enter your business name.',contactName:'Enter a contact name.',phone:'Enter a contact phone number.',shortDescription:'Enter a short description of 10–70 characters.'})[key];
  const name=values.name??'';
  if(!errors.name&&(typeof name!=='string'||name.trim().length<2||name.length>160||/[\x00-\x1f\x7f]/.test(name)))errors.name='Use a business name of 2–160 characters, without line breaks.';
  for(const [key,max] of Object.entries(profileLimits)){
@@ -14,6 +14,7 @@ export function validateProfile(values,{returning=false,editing=true}={}){
   else if(max!==null&&value.length>max)errors[key]=`Use no more than ${max} characters.`;
  }
  if(/[\r\n]/.test(String(values.contactName??'').trim()))errors.contactName='Enter the contact name on one line.';
+ const short=shortDescriptionState(values.shortDescription??'');if(short.error)errors.shortDescription=short.error;
  if(values.publicEmail?.trim()&&!emailPattern.test(values.publicEmail.trim()))errors.publicEmail='Enter a valid public email address, or leave this optional field blank.';
  return errors;
 }
@@ -38,4 +39,10 @@ export function showErrors(form,errors){
  }
  const first=Object.keys(errors)[0];if(first)form.elements[first]?.focus();
  return !first;
+}
+
+export function shortDescriptionState(value){
+ const text=String(value).trim(),count=Array.from(text).length;
+ const error=!count?'Enter a short description of 10–70 characters.':/[\r\n]/.test(text)?'Keep your short description on one line.':count<10?'Use at least 10 characters for your short description.':count>70?'Use no more than 70 characters. Your text has not been shortened.':'';
+ return {text,count,counter:`${count}/70`,error};
 }

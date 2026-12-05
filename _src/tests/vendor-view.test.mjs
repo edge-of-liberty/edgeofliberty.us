@@ -80,3 +80,17 @@ test('shared questionnaire includes accessible SEO guidance and optional text fi
  assert.match(html,/SEO tip: Write naturally, using words customers might search for\./);
  assert.doesNotMatch(js,/\['name','contactName','phone','description','products'\]/);
 });
+
+const {profileNotice,profileValues}=await load('vendor-view.js');
+test('full-season summary keeps booked dates without a duplicate notice',()=>{
+ const profile={existing:{annual:true,dates:Array(13).fill('2027-05-16')}};
+ assert.match(vendorView(profile).status,/full 2027 season/);assert.equal(profileNotice(profile),'');assert.equal(profile.existing.dates.length,13);
+ assert.match(profileNotice({...profile,approvalPending:true}),/awaiting organizer/);
+});
+test('prefilling retains saved descriptions and never copies private contacts to public fields',()=>{
+ const profile={confirmedEmail:'private@example.com',vendor:{name:'Saved business',profile:{shortDescription:'Saved handmade textiles',contactName:'Private Name',phone:'555-private',description:'Saved\n\nparagraph'}}};
+ const values=profileValues(profile);assert.equal(values.shortDescription,'Saved handmade textiles');assert.equal(values.description,'Saved\n\nparagraph');assert.equal(values.publicEmail,'');assert.equal(values.publicPhone,'');
+ profile.vendor.profile.publicEmail='public@example.com';profile.vendor.profile.publicPhone='555-public';
+ assert.equal(profileValues(profile).publicEmail,'public@example.com');assert.equal(profileValues(profile).publicPhone,'555-public');
+ profile.vendor.profile.shortDescription='x'.repeat(71);assert.equal(profileValues(profile).shortDescription.length,71);
+});

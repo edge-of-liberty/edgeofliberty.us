@@ -42,3 +42,31 @@ test('hosted fields validate before submit; name only is passed; ineligibility h
  fields.isEligible=()=>false;await assert.rejects(mountCheckout({sdk,callbacks:fixture().callbacks}),/unavailable/);
  assert.throws(()=>loadPayPal({mode:'live',clientId:'fixture',currency:'USD'}),/Card checkout/);
 });
+const {watchPayment}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+test('automatic confirmation reads only the same transaction and stops on verified payment',async()=>{
+ let reads=0,shown=[],scheduled;
+ watchPayment({read:async()=>({state:++reads===1?'capturing':'paid'}),show:r=>shown.push(r.state),pending:()=>{},schedule:fn=>{scheduled=fn;}});
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(shown,['capturing']);
+ await scheduled();assert.deepEqual(shown,['capturing','paid']);assert.equal(reads,2);
+});
+test('unsubmitted order offers recovery without announcing payment; uncertain checks are bounded',async()=>{
+ let scheduled=0,shown;
+ watchPayment({read:async()=>({state:'awaiting_approval',paymentStatus:'CREATED'}),show:r=>shown=r,pending:()=>{},schedule:()=>scheduled++});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(shown.state,'awaiting_approval');assert.equal(scheduled,0);
+ let long=false;
+ watchPayment({read:async()=>{throw Error('offline');},show:()=>assert.fail(),pending:value=>long=value,limit:1,schedule:()=>scheduled++});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(long,true);assert.equal(scheduled,0);
+});
+test('hosted frame dimensions and mobile columns are explicitly contained',()=>{
+ const css=readFileSync(new URL('../../booktest/booking.css',import.meta.url),'utf8');
+ assert.match(css,/\.card-field iframe\{[^}]*height:100%!important/);
+ assert.match(css,/\.card-row>div\{min-width:0/);assert.match(css,/\.card-field\{min-height:78px/);assert.doesNotMatch(css,/\.card-field\{height:52px/);
+});
+test('verification and combined booking editing are explained without changing submission types',()=>{
+ const html=readFileSync(new URL('../../booktest/index.html',import.meta.url),'utf8');
+ assert.match(html,/Why do we ask you to verify your email/);assert.match(html,/Enter your 6-digit code/);
+ assert.match(html,/Book dates \(with optional page changes\)/);assert.match(html,/Add page changes to this booking/);
+ const js=readFileSync(new URL('../../booktest/booking.js',import.meta.url),'utf8');
+ assert.match(js,/selection=Object.fromEntries\(new FormData\(form\)\)/);
+ assert.match(js,/form.elements.review.value=editing\?'edit':'good'/);
+});

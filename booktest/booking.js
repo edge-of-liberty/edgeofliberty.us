@@ -1,7 +1,7 @@
-import {profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,setupErrors,showErrors} from './validation.js';
-import {vendorView,previewPath,confirmationView,registrationSession,resetRegistrationSessions} from './vendor-view.js';
+import {profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,shortDescriptionState,setupErrors,showErrors} from './validation.js';
+import {vendorView,profileNotice,profileValues,previewPath,confirmationView,registrationSession,resetRegistrationSessions} from './vendor-view.js';
 import {canReview,withDisabledButtons} from './review-state.js';
-import {loadPayPal,mountCheckout,paymentCallbacks} from './checkout.js';
+import {loadPayPal,mountCheckout,paymentCallbacks,watchPayment} from './checkout.js';
 const api='https://6hy5v6405n5f1br8.dyb.lambda-web.us-east-2.on.aws/v1/vendors/eol/';
 const params=new URLSearchParams(location.search),internal=params.get('flow')==='internal';
 const storageKey='eol-registration-'+(internal?'internal':'paypal');
@@ -11,22 +11,27 @@ for(const [key,max] of Object.entries(profileLimits))if(max!==null)form.elements
 const resetApplied=resetRegistrationSessions(sessionStorage,location.pathname,params);
 const saved=registrationSession(sessionStorage,storageKey,params.get('manage')==='1');
 if(resetApplied||params.get('manage')==='1'){params.delete('manage');history.replaceState(null,'',location.pathname+(params.size?'?'+params.toString():''));}
+let stopPaymentWatch;
 let token=saved.token||'',registration=saved.registration||'',profile,challenge,selection,priced,requestId,checkout;
-const notice=message=>{$('notice').textContent=message;};
+const notice=message=>{$('notice').textContent=message;$('notice').hidden=!message;};
 const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100);
 const sandboxKey=$('sandbox-key');
 sandboxKey.value=sessionStorage.getItem('eol-sandbox-key')||'';
 sandboxKey.oninput=()=>sessionStorage.setItem('eol-sandbox-key',sandboxKey.value);
 $('clear-sandbox').onclick=()=>{sessionStorage.removeItem('eol-sandbox-key');sessionStorage.removeItem(storageKey);location.assign('/booktest/');};
 const save=()=>sessionStorage.setItem(storageKey,JSON.stringify({token,registration}));
-const messages={vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'Current planning information is unavailable. No payment has been taken.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'Registration is restricted to invited email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. Use Check payment status.',test_not_authorized:'Authorization was not accepted.'};
+const messages={vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'Current planning information is unavailable. No payment has been taken.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'Registration is restricted to invited email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. We will check the existing payment automatically.',test_not_authorized:'Authorization was not accepted.'};
 async function call(path,method='GET',data){
- const response=await fetch(api+path+(internal?'?flow=internal':''),{method,headers:{...(sandboxKey.value?{'X-EOL-Sandbox-Key':sandboxKey.value}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{}),...(internal&&form.elements.testKey.value?{'X-EOL-Test-Key':form.elements.testKey.value}:{})},...(data?{body:JSON.stringify(data)}:{})});
+ const response=await fetch(api+path+(internal?'?flow=internal':''),{method,signal:AbortSignal.timeout(15000),headers:{...(sandboxKey.value?{'X-EOL-Sandbox-Key':sandboxKey.value}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{}),...(internal&&form.elements.testKey.value?{'X-EOL-Test-Key':form.elements.testKey.value}:{})},...(data?{body:JSON.stringify(data)}:{})});
  const result=await response.json();if(!response.ok){showServerError(result.error);throw new Error(messages[result.error]||'Registration could not be completed. Your information is still here. Do not submit another payment if one may be pending.');}return result;
 }
+function updateShortDescription(){const state=shortDescriptionState(form.elements.shortDescription.value);$('short-description-counter').textContent=state.counter;}
+form.elements.shortDescription.addEventListener('input',updateShortDescription);
+form.elements.shortDescription.addEventListener('blur',()=>{form.elements.shortDescription.value=shortDescriptionState(form.elements.shortDescription.value).text;updateShortDescription();});
 function currentErrors(){return validateProfile(Object.fromEntries(new FormData(form)),{returning:!!profile?.vendor,editing:!profile?.vendor||form.elements.review.value==='edit'});}
 function showServerError(code){
- if(code==='invalid_email')showErrors($('email-form'),{email:validateEmail('')});
+ if(code==='invalid_short_description')showErrors(form,{shortDescription:shortDescriptionState(form.elements.shortDescription.value).error||'Use a single-line short description of 10–70 characters.'});
+ else if(code==='invalid_email')showErrors($('email-form'),{email:validateEmail('')});
  else if(code==='invalid_code')showErrors($('code-form'),{code:'That code is incorrect or expired. Enter the latest code from your email.'});
  else if(code==='invalid_registration')showErrors(form,currentErrors());
  else if(['invalid_selection','date_sold_out','event_closed','annual_not_eligible','season_already_booked'].includes(code)){
@@ -51,8 +56,8 @@ function renderProfile(){
  $('email-form').hidden=true;$('code-form').hidden=true;
  if(profile.ambiguous){notice(profile.message);return;}
  form.hidden=false;$('welcome').textContent=profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
- form.elements.name.value=profile.vendor?.name||'';
- for(const field of ['contactName','phone','shortDescription','description','products','website','store','facebook','instagram','youtube','tiktok','publicEmail','publicPhone'])form.elements[field].value=profile.vendor?.profile?.[field]||'';
+ for(const [field,value] of Object.entries(profileValues(profile)))form.elements[field].value=value;
+ updateShortDescription();
  $('vendor-actions').hidden=!profile.vendor;
  $('vendor-page').hidden=!profile.vendor?.pageUrl;
  $('page-unavailable').hidden=!profile.vendor||!!profile.vendor.pageUrl;
@@ -67,7 +72,7 @@ function renderProfile(){
  $('annual-choice').hidden=profile.existing.annual||profile.existing.dates.length>0;
  $('internal-test').hidden=!internal;
  renderDates();reviewChanged();
- notice(profile.approvalPending?'Your payment is recorded and is awaiting organizer approval. Additional purchases are blocked until review is complete.':profile.pending?'An unpaid checkout is still holding dates. Finish or cancel it in the original tab; unused checkout holds expire after 15 minutes.':profile.existing.annual?'Your full season is already booked.':'Choose your dates, then review the current price.');
+ notice(profileNotice(profile));
  updateReview();
 }
 const formatDate=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
@@ -79,7 +84,7 @@ function reviewChanged(){
  const editing=!profile.vendor||form.elements.review.value==='edit';
  $('questionnaire').hidden=!editing;
  const required=requiredProfileFields(!!profile.vendor,editing);
- for(const key of ['name','contactName','phone']){
+ for(const key of ['name','contactName','phone','shortDescription']){
   const field=form.elements[key];field.required=required.includes(key);
   field.closest('label').querySelector('.field-requirement').textContent=field.required?'Required':'Optional';
  }
@@ -95,12 +100,12 @@ function setIntent(intent){
  form.elements.review.value=page?'edit':profile.vendor?'good':'new';
  $('purchase-controls').hidden=page||profile.existing.annual;
  $('edit-profile').hidden=page||!profile.vendor;
- $('edit-profile').setAttribute('aria-expanded',String(page));$('edit-profile').textContent='Edit business information with this booking';
+ $('edit-profile').setAttribute('aria-expanded',String(page));$('edit-profile').textContent='Add page changes to this booking';
  $('choose-page').setAttribute('aria-pressed',String(page));$('choose-booking').setAttribute('aria-pressed',String(!page));
  reviewChanged();updateReview();
 }
 $('choose-page').onclick=()=>setIntent('page');$('choose-booking').onclick=()=>setIntent('booking');
-$('edit-profile').onclick=()=>{const editing=form.elements.review.value!=='edit';form.elements.review.value=editing?'edit':'good';$('edit-profile').setAttribute('aria-expanded',String(editing));$('edit-profile').textContent=editing?'Keep existing information':'Edit business information with this booking';reviewChanged();updateReview();};
+$('edit-profile').onclick=()=>{const editing=form.elements.review.value!=='edit';form.elements.review.value=editing?'edit':'good';$('edit-profile').setAttribute('aria-expanded',String(editing));$('edit-profile').textContent=editing?'Keep existing information':'Add page changes to this booking';reviewChanged();updateReview();};
 $('close-preview').onclick=()=>{$('page-preview').hidden=true;$('vendor-page').setAttribute('aria-expanded','false');$('vendor-page').focus();};
 $('vendor-page').onclick=async()=>{
  const panel=$('page-preview'),frame=$('vendor-frame'),status=$('preview-status');panel.hidden=false;$('vendor-page').setAttribute('aria-expanded','true');
@@ -120,7 +125,7 @@ $('vendor-page').onclick=async()=>{
  }
  if(matchMedia('(max-width:800px)').matches)panel.scrollIntoView({behavior:'auto',block:'start'});
 };
-form.onsubmit=event=>{event.preventDefault();if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
+form.onsubmit=event=>{event.preventDefault();if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
 $('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;};
 async function preparePayment(){
  $('pay').dataset.locked='true';$('pay').disabled=true;
@@ -139,8 +144,8 @@ async function preparePayment(){
    lockSelection();return result;
   },
   capture:()=>call('registrations/'+registration+'/capture','POST',{}),
-  approved:result=>renderResult(result),
-  error:e=>{notice(e.message);if(registration)lockSelection();},
+  approved:result=>{renderResult(result);if(result.state!=='paid')confirmPayment();},
+  error:e=>{notice(e.message);if(registration){lockSelection();confirmPayment();}},
   canceled:()=>notice('PayPal was closed without completing payment. You can use the card fields or cancel this unpaid registration.')
  });
  checkout=await mountCheckout({sdk,callbacks});
@@ -149,12 +154,22 @@ async function preparePayment(){
 }
 function lockSelection(){
  $('edit').dataset.locked='true';$('edit').disabled=true;
- $('payment-status').hidden=false;$('cancel-payment').hidden=false;
+ $('payment-status').hidden=true;$('cancel-payment').hidden=false;
 }
 $('pay').onclick=()=>action(async()=>{
  if(internal){const result=await call('registrations','POST',{...selection,quoteToken:priced.quoteToken,requestId});registration=result.id;save();renderResult(result);return;}
- if(checkout)await checkout.submit();
+ if(checkout){notice("We're confirming your payment. Please wait.");try{await checkout.submit();}finally{if(registration)confirmPayment();}}
 });
+function confirmPayment(){
+ if(!registration)return;
+ stopPaymentWatch?.();
+ $('pay').dataset.locked='true';$('pay').disabled=true;
+ $('paypal-alternative').hidden=true;$('cancel-payment').hidden=true;
+ notice("We're confirming your payment. Please wait.");
+ stopPaymentWatch=watchPayment({read:()=>call('registrations/'+registration),show:result=>{
+  if(['paid','failed','cancelled','expired','review'].includes(result.state)||['CREATED','PAYER_ACTION_REQUIRED'].includes(result.paymentStatus))renderResult(result);
+ },pending:long=>notice(long?'Confirmation is taking longer than expected. Do not submit another payment yet. Keep this tab and return to this page to retrieve the result automatically.':"We're confirming your payment. Please wait.")});
+}
 $('payment-status').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration)));
 $('cancel-payment').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration+'/cancel','POST',{})));
 async function resumePayment(result){
@@ -169,19 +184,23 @@ function renderResult(result){
  form.hidden=true;$('email-form').hidden=true;$('code-form').hidden=true;$('order-summary').hidden=true;$('result').hidden=false;$('result-details').replaceChildren();
  const paid=result.state==='paid',view=confirmationView(result);$('result-title').textContent=view.title;
  line($('result-details'),'Confirmation reference: '+result.id);
+ if(result.vendorName)line($('result-details'),'Vendor: '+result.vendorName);
  if(view.pageOnly){line($('result-details'),'We’ll review your updates before publishing them. No payment was required.');}
- else{line($('result-details'),'Dates: '+result.quote.dates.join(', '));line($('result-details'),result.mode==='complimentary'?'Complimentary registration':money(result.quote.amountMinor));}
+ else{line($('result-details'),(result.quote.annual?'Season pass: ':'Dates: ')+result.quote.dates.join(', '));line($('result-details'),result.mode==='complimentary'?'Complimentary registration':money(result.quote.amountMinor));}
+ if(['CREATED','PAYER_ACTION_REQUIRED'].includes(result.paymentStatus))line($('result-details'),'PayPal has not completed this payment. Return to secure payment to check your card details and continue with this same order.');
  if(result.state==='expired')line($('result-details'),'This unpaid checkout expired. No payment was confirmed; use Manage my registration to verify your email and choose dates again.');
+ if(paid)line($('result-details'),'Any vendor-page updates will be reviewed and published separately. A payment confirmation email will be sent; keep this reference if delivery is delayed.');
+ if(result.state==='failed')line($('result-details'),'The payment was declined. No paid booking was confirmed. Use Manage my registration to verify your email and try again.');
  if(paid)line($('result-details'),Object.values(result.notifications).length===2&&Object.values(result.notifications).every(x=>x==='accepted')?'Confirmation emails accepted for delivery.':'Registration recorded. Email delivery is not yet confirmed; retain this reference.');
  if(view.payment&&result.state==='awaiting_approval'){const button=document.createElement('button');button.textContent='Return to secure payment';button.onclick=()=>action(()=>resumePayment(result));$('result-details').append(button);}
  $('manage-registration').hidden=!view.manage;
- $('capture').hidden=!view.payment||result.state!=='awaiting_approval';$('cancel').hidden=!view.payment||result.state!=='awaiting_approval';$('check-status').hidden=!view.checkPayment;
+ $('capture').hidden=true;$('cancel').hidden=!view.payment||result.state!=='awaiting_approval';$('check-status').hidden=true;
  notice(result.state==='submitted'?'Your page updates have been sent for review. No payment was taken.':paid?'Keep your confirmation reference for your records.':'No paid confirmation is issued until payment is verified.');
 }
 $('capture').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration+'/capture','POST',{})));
 $('check-status').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration)));
 $('cancel').onclick=()=>action(async()=>{renderResult(await call('registrations/'+registration+'/cancel','POST',{}));sessionStorage.removeItem(storageKey);notice('Unpaid registration cancelled. Reload this page to start a new selection.');});
-if(registration&&token){action(async()=>{const result=await call('registrations/'+registration);renderResult(result);if(params.get('cancel')==='1')notice('Payment was not completed. Return to secure payment or cancel the unpaid registration below.');});}
+if(registration&&token){action(async()=>{const result=await call('registrations/'+registration);renderResult(result);if(['capturing','awaiting_approval'].includes(result.state))confirmPayment();if(params.get('cancel')==='1')notice('Payment was not completed. Return to secure payment or cancel the unpaid registration below.');});}
 else if(token){action(async()=>{profile=await call('profile');renderProfile();});}
 
 $('manage-registration').href='/booktest/?manage=1'+(internal?'&flow=internal':'');

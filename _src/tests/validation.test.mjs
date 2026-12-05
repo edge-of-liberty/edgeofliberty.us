@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../../booktest/validation.js',import.meta.url),'utf8');
 const {requiredProfileFields,validateProfile,validateEmail,validateCode,showErrors}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
-const base={name:'Fixture Crafts',contactName:'Contact',phone:'555-0100'};
-test('new registrations require only the established three profile fields',()=>{
- assert.deepEqual(requiredProfileFields(false),['name','contactName','phone']);
- assert.deepEqual(Object.keys(validateProfile({})).sort(),['contactName','name','phone']);
+const base={name:'Fixture Crafts',contactName:'Contact',phone:'555-0100',shortDescription:'Handmade textiles'};
+test('new registrations require contact details and the short description',()=>{
+ assert.deepEqual(requiredProfileFields(false),['name','contactName','phone','shortDescription']);
+ assert.deepEqual(Object.keys(validateProfile({})).sort(),['contactName','name','phone','shortDescription']);
  assert.deepEqual(validateProfile(base),{});
- assert.deepEqual(validateProfile({...base,description:'',products:'',shortDescription:''}),{});
+ assert.deepEqual(validateProfile({...base,description:'',products:''}),{});
 });
 test('returning page edits retain saved details and do not require contact fields',()=>{
- assert.deepEqual(requiredProfileFields(true),['name']);
- assert.deepEqual(validateProfile({name:'Existing vendor'},{returning:true}),{});
+ assert.deepEqual(requiredProfileFields(true),['name','shortDescription']);
+ assert.deepEqual(validateProfile({name:'Existing vendor',shortDescription:'Handmade textiles'},{returning:true}),{});
  assert.deepEqual(validateProfile({},{returning:true,editing:false}),{});
  assert.deepEqual(requiredProfileFields(true,false),[]);
 });
@@ -36,7 +36,18 @@ test('inline errors mark and focus the relevant field without losing its value',
 });
 test('visible profile labels identify requirements and keep optional content together',()=>{
  const html=readFileSync(new URL('../../booktest/index.html',import.meta.url),'utf8');
- for(const text of ['Business name','Contact name','Contact phone'])assert.ok(html.includes(text+' <span class="field-requirement">Required</span>'));
- for(const text of ['About the vendor','Products and services','Short description','Website','Public contact email'])assert.ok(html.includes(text+' <span class="field-requirement">Optional</span>'));
- assert.match(html,/Registration information/);assert.match(html,/Optional vendor-page content/);assert.match(html,/id="saved-information"/);
+ for(const text of ['Business name','Contact name','Contact phone','Short description'])assert.ok(html.includes(text+' <span class="field-requirement">Required</span>'));
+ for(const text of ['About the vendor','Products and services','Website','Public contact email'])assert.ok(html.includes(text+' <span class="field-requirement">Optional</span>'));
+ assert.match(html,/Registration information/);assert.match(html,/Your vendor page/);assert.match(html,/id="saved-information"/);
+});
+
+const {shortDescriptionState}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+test('short description uses trimmed 10–70 character bounds and an accurate counter',()=>{
+ for(const length of [0,9,10,40,69,70,71]){
+  const text='x'.repeat(length),state=shortDescriptionState('  '+text+'  ');
+  assert.equal(state.count,length);assert.equal(state.counter,`${length}/70`);assert.equal(state.text,text);assert.equal(!!state.error,length<10||length>70);
+  assert.equal(!!validateProfile({...base,shortDescription:text}).shortDescription,length<10||length>70);
+ }
+ assert.ok(shortDescriptionState('Handmade\ntextiles').error);
+ assert.equal(shortDescriptionState('😀'.repeat(10)).counter,'10/70');
 });
