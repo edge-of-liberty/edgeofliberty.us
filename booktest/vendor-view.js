@@ -10,11 +10,13 @@ export function previewPath(value){
 export function confirmationView(result){
  const pageOnly=result.state==='submitted'&&result.quote.amountMinor===0;
  const payment=result.quote.amountMinor>0&&result.mode!=='complimentary'&&!pageOnly;
- return {pageOnly,payment,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:['paid','submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?"Thank you! Your payment was received.":'Registration: '+result.state.replaceAll('_',' ')};
+ return {pageOnly,payment,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:['paid','submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?"Thank you! Your payment was received.":({failed:'Your payment was not completed.',expired:'This checkout has expired.',cancelled:'Your unpaid checkout was cancelled.',review:'Your payment needs a closer look.',awaiting_approval:'Your payment is not complete yet.',capturing:'We’re confirming your payment.'}[result.state]||'We’re checking your registration.')};
 }
 export function registrationSession(storage,key,fresh=false){
- if(fresh){storage.removeItem(key);return {};}
- try{return JSON.parse(storage.getItem(key)||'{}');}catch{return {};}
+ try{const saved=JSON.parse(storage.getItem(key)||'{}');
+  if(fresh){const session=saved.token?{token:saved.token}:{};storage.setItem(key,JSON.stringify(session));return session;}
+  return saved;
+ }catch{return {};}
 }
 
 export function resetRegistrationSessions(storage,path,params){

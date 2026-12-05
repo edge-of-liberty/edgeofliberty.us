@@ -188,9 +188,9 @@ function renderResult(result){
  if(view.pageOnly){line($('result-details'),'We’ll review your updates before publishing them. No payment was required.');}
  else{line($('result-details'),(result.quote.annual?'Season pass: ':'Dates: ')+result.quote.dates.join(', '));line($('result-details'),result.mode==='complimentary'?'Complimentary registration':money(result.quote.amountMinor));}
  if(['CREATED','PAYER_ACTION_REQUIRED'].includes(result.paymentStatus))line($('result-details'),'PayPal has not completed this payment. Return to secure payment to check your card details and continue with this same order.');
- if(result.state==='expired')line($('result-details'),'This unpaid checkout expired. No payment was confirmed; use Manage my registration to verify your email and choose dates again.');
- if(paid)line($('result-details'),'Any vendor-page updates will be reviewed and published separately. A payment confirmation email will be sent; keep this reference if delivery is delayed.');
- if(result.state==='failed')line($('result-details'),'The payment was declined. No paid booking was confirmed. Use Manage my registration to verify your email and try again.');
+ if(result.state==='expired')line($('result-details'),'This unpaid checkout expired. No payment was confirmed; use Manage my registration to choose dates again.');
+ if(paid)line($('result-details'),'Thank you for joining us! We’ll email your payment receipt. The organizer will review your booking and any page changes before publishing them. You’ll receive a separate email with your vendor-page link when everything is published.');
+ if(result.state==='failed')line($('result-details'),'The payment was declined. No paid booking was confirmed. Use Manage my registration to choose your dates and try again.');
  if(paid)line($('result-details'),Object.values(result.notifications).length===2&&Object.values(result.notifications).every(x=>x==='accepted')?'Confirmation emails accepted for delivery.':'Registration recorded. Email delivery is not yet confirmed; retain this reference.');
  if(view.payment&&result.state==='awaiting_approval'){const button=document.createElement('button');button.textContent='Return to secure payment';button.onclick=()=>action(()=>resumePayment(result));$('result-details').append(button);}
  $('manage-registration').hidden=!view.manage;

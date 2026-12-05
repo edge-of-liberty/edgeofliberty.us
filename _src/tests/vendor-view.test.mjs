@@ -38,12 +38,12 @@ test('payment status appears for unresolved paid transactions only',()=>{
  assert.equal(confirmationView({...result,state:'pending_capture',quote:{amountMinor:0}}).checkPayment,false);
  assert.equal(confirmationView({...result,state:'awaiting_approval'}).manage,false);
 });
-test('manage registration discards saved authentication and requires verification again',()=>{
+test('manage registration retains verified session but clears completed checkout',()=>{
  const values=new Map([['registration',JSON.stringify({token:'old',registration:'paid-order'})]]);
- const storage={getItem:k=>values.get(k),removeItem:k=>values.delete(k)};
+ const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
  assert.equal(registrationSession(storage,'registration').token,'old');
- assert.deepEqual(registrationSession(storage,'registration',true),{});
- assert.deepEqual(registrationSession(storage,'registration'),{});
+ assert.deepEqual(registrationSession(storage,'registration',true),{token:'old'});
+ assert.deepEqual(registrationSession(storage,'registration'),{token:'old'});
  const html=readFileSync(new URL('../../booktest/index.html',import.meta.url),'utf8');
  assert.doesNotMatch(html,/Start another registration|id="start-new"/);
  assert.match(html,/href="\/">Return to The Edge of Liberty/);
@@ -93,4 +93,11 @@ test('prefilling retains saved descriptions and never copies private contacts to
  profile.vendor.profile.publicEmail='public@example.com';profile.vendor.profile.publicPhone='555-public';
  assert.equal(profileValues(profile).publicEmail,'public@example.com');assert.equal(profileValues(profile).publicPhone,'555-public');
  profile.vendor.profile.shortDescription='x'.repeat(71);assert.equal(profileValues(profile).shortDescription.length,71);
+});
+test('payment failures and uncertainty have plain-language titles without claiming success',()=>{
+ for(const state of ['failed','capturing','awaiting_approval','review','expired']){
+  const view=confirmationView({state,mode:'sandbox',quote:{amountMinor:2500}});
+  assert.doesNotMatch(view.title,/Registration:|payment was received/i);
+ }
+ assert.deepEqual(registrationSession({getItem:()=>null,setItem:()=>{}},'missing',true),{});
 });
