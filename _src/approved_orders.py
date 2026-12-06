@@ -3,6 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from import_gmail_orders import merged_plan
 import paypal_orders
+from order_lock import sheets_order_lock
 
 def import_plan(order,before,skus):
     if order.get('kind')=='page_change':return before,{},[],[]
@@ -13,13 +14,15 @@ def import_plan(order,before,skus):
     event_skus={v for k,v in skus.items() if k!='annual'}
     if q['annual'] and (skus.get('annual')!='27SEASON' or len(event_skus)!=13 or set(q['dates'])!=set(skus)-{'annual'}):raise RuntimeError('Season pass must cover all 13 configured dates with the 27SEASON SKU')
     expected={skus['annual']} if q['annual'] else {skus[d] for d in q['dates']}
-    for row in before[1:]:
-        if len(row)<=41 or row[2]==oid or str(row[3]).strip().casefold()!=customer['email'].strip().casefold() or not row[6]:continue
-        sku=str(row[41]).split('-')[0]
-        if sku==skus.get('annual') or sku in (event_skus if q['annual'] else expected):raise RuntimeError('Purchase already occupied by an existing order; no duplicate import attempted')
     if existing:
         if len(existing)!=len(expected) or {r[41] for r in existing}!=expected:raise RuntimeError('Existing EOL order lines disagree; no duplicate import attempted')
-        if any(r[3]!=customer['email'] or r[6]!='Paid' or len(r)<=52 or r[52]!=order['captureId'] for r in existing):raise RuntimeError('Existing EOL payment identity conflicts')
+        if any(r[3]!=customer['email'] or len(r)<=52 or r[52]!=order['captureId'] for r in existing):raise RuntimeError('Existing EOL payment identity conflicts')
+        # Existing transaction rows are authoritative, including manual refunds.
+        return before,{},[],[]
+    for row in before[1:]:
+        if len(row)<=41 or row[2]==oid or str(row[3]).strip().casefold()!=customer['email'].strip().casefold() or str(row[6]).strip().casefold() not in ('paid','shared','double'):continue
+        sku=str(row[41]).split('-')[0]
+        if sku==skus.get('annual') or sku in (event_skus if q['annual'] else expected):raise RuntimeError('Purchase already occupied by an existing order; no duplicate import attempted')
     primary=[];items=[]
     when=datetime.fromtimestamp(order['createdAt']/1000,ZoneInfo('America/Chicago'))
     total=f"{q['amountMinor']/100:.2f}"
@@ -42,6 +45,10 @@ def import_plan(order,before,skus):
 
 def apply(planning,order):
     if order.get('kind')=='page_change':return
+    with sheets_order_lock() as check:
+        return _apply(planning,order,check)
+
+def _apply(planning,order,check):
     sheets=planning.client.spreadsheets();book=planning.book
     read=lambda area:sheets.values().get(spreadsheetId=book,range=area,valueRenderOption='FORMULA').execute(num_retries=0).get('values',[])
     keys=sheets.values().get(spreadsheetId=book,range="'2027 Craft Fair Planning'!R8:AE9",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
@@ -62,6 +69,7 @@ def apply(planning,order):
         requests.append({'copyPaste':{'source':{'sheetId':sid,'startRowIndex':template,'endRowIndex':template+1,'startColumnIndex':0,'endColumnIndex':2},'destination':{'sheetId':sid,'startRowIndex':row,'endRowIndex':row+1,'startColumnIndex':0,'endColumnIndex':2},'pasteType':'PASTE_FORMULA'}})
     for (row,column),value in sorted(updates.items()):
         requests.append({'updateCells':{'start':{'sheetId':sid,'rowIndex':row,'columnIndex':column},'rows':[{'values':[{'userEnteredValue':{'numberValue':value} if isinstance(value,(int,float)) else {'stringValue':str(value)}}]}],'fields':'userEnteredValue'}})
+    check()
     sheets.batchUpdate(spreadsheetId=book,body={'requests':requests}).execute(num_retries=0)
     after=read(area)
     if any(after[r][c]!=value for (r,c),value in updates.items()):raise RuntimeError('Order write unconfirmed; resume safely before publishing')

@@ -5,9 +5,13 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
 ---
 <link rel="stylesheet" href="/booktest/booking.css">
 <article id="vendor-booking">
-  <h1>Your place at the fair</h1>
-  <p>Join the Edge of Liberty vendor family for 2027. Choose a season pass or individual Sundays.</p>
-  <p id="notice" role="status" aria-live="polite">Start with the email address used for your vendor orders.</p>
+  <h1>Welcome to The Edge of Liberty!</h1>
+  <div class="registration-intro">
+    <p>New to our craft fairs? We're so happy you found us! Whether you're just getting started or have been sharing your creations for years, we'd love to have you join our community of makers, growers, and dreamers.</p>
+    <p>Returning vendor? Welcome back! We're looking forward to another wonderful season together!</p>
+    <p>Let's get you started!</p>
+  </div>
+  <p id="notice" role="status" aria-live="polite"></p>
   <details id="sandbox-access" hidden>
     <summary>Private access</summary>
     <p>Enter your access key if provided by the organizer.</p>
@@ -20,8 +24,10 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <h2>Why do we ask you to verify your email?</h2>
     <p>We want to make sure you're the only person who can make changes to your vendor page.</p>
     <p>We'll email you a six-digit code to confirm it's really you. It only takes a moment!</p>
-    <p>Remember to use this same email address whenever you come back. That way, you can update your vendor page or sign up for more craft fair dates without starting over.</p>
-    <label>Your email address <span class="field-requirement">Required</span> <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <p id="account-email-help">New vendors, enter the email address you'd like to use for your vendor account. Returning vendors, please use the same email address you've registered with before.</p>
+    <p id="account-email-privacy" class="privacy-help">Your account email is private. It will only appear on your public vendor page if you also enter it in the separate Public Email Address field.</p>
+    <p><a href="/craft-fairs/#account-email" target="_blank" rel="noopener">Need to change your account email?</a></p>
+    <label>Your Email Address <span class="field-requirement">Required</span> <input name="email" aria-describedby="account-email-help account-email-privacy" type="email" autocomplete="email" required maxlength="254"></label>
     <label class="honeypot" aria-hidden="true">Leave this blank <input name="website" tabindex="-1" autocomplete="off"></label>
     <button>Send verification code</button>
   </form>
@@ -72,7 +78,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
         <label>YouTube <span class="field-requirement">Optional</span> <input name="youtube" inputmode="url"></label>
         <label>TikTok <span class="field-requirement">Optional</span> <input name="tiktok" inputmode="url"></label>
         <p class="privacy-help public-contact-help">Public contact information — These details will appear on your vendor page and may be visible in search engines. We recommend using a business email address and phone number rather than personal contact information. Leave these optional fields blank if you prefer not to share them.</p>
-        <label>Public contact email <span class="field-requirement">Optional</span> <input name="publicEmail" type="email"></label>
+        <label>Public Email Address <span class="field-requirement">Optional</span> <input name="publicEmail" type="email"></label>
         <label>Public phone <span class="field-requirement">Optional</span> <input name="publicPhone" type="tel"></label>
       </div>
       <p id="photo-help"><strong>Need to change your photos?</strong> Email <a href="mailto:craft-fairs@edgeofliberty.us">craft-fairs@edgeofliberty.us</a> with your updated images or requests.</p>

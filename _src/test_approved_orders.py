@@ -1,9 +1,12 @@
 import unittest
+from contextlib import nullcontext
 from unittest.mock import MagicMock,patch
 import approved_orders
 import paypal_orders
 from approved_orders import import_plan
 class ApprovedOrdersTests(unittest.TestCase):
+ def setUp(self):
+  self.lock=patch("approved_orders.sheets_order_lock",lambda:nullcontext(lambda:None));self.lock.start();self.addCleanup(self.lock.stop)
  def fixture(self):
   order={'id':'a'*48,'state':'paid','captureId':'CAPTURE','createdAt':1795950409333,'customer':{'name':'Vendor','email':'verified@example.com','contactName':'Contact'},'quote':{'annual':False,'dates':['2027-07-11','2027-08-22','2027-10-03'],'amountMinor':7500,'items':[{'date':d,'amountMinor':2500} for d in ['2027-07-11','2027-08-22','2027-10-03']]}}
   before=[['=AP1&D1','=lookup']+['']*61];skus={d:d.replace('-','')[2:] for d in order['quote']['dates']};return order,before,skus
@@ -71,4 +74,15 @@ class ApprovedOrdersTests(unittest.TestCase):
  def test_unpaid_never_imports(self):
   order,before,skus=self.fixture();order['state']='awaiting_approval'
   with self.assertRaisesRegex(RuntimeError,'paid order'):import_plan(order,before,skus)
+ def test_manual_refund_is_preserved_on_rerun(self):
+  order,before,skus=self.fixture();rows,_,_,_=import_plan(order,before,skus)
+  rows[1][6]='Refunded'
+  result,updates,new,_=import_plan(order,rows,skus)
+  self.assertEqual(result[1][6],'Refunded');self.assertEqual(updates,{});self.assertEqual(new,[])
+ def test_sync_imports_only_captured_sandbox_without_review_or_publication(self):
+  from sync_paid_orders import sync
+  order,_,_=self.fixture();order['mode']='sandbox'
+  calls=[]
+  items=[{'order':order},{'order':{**order,'state':'awaiting_approval'}},{'order':{**order,'mode':'live'}},{'order':{**order,'kind':'page_change'}}]
+  self.assertEqual(sync(items,object(),lambda p,o:calls.append(o)),1);self.assertEqual(calls,[order])
 if __name__=='__main__':unittest.main()
