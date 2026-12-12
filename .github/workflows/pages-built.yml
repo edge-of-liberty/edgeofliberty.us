@@ -1,0 +1,16 @@
+name: Verify vendor publication after Pages builds
+on: page_build
+permissions:
+  id-token: write
+jobs:
+  notify:
+    if: github.event.build.status == 'built' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request private publication checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=eol-publication-notices" | jq -er .value)
+          echo "::add-mask::$token"
+          curl -fsS -X POST -H "Authorization: Bearer $token" https://6hy5v6405n5f1br8.dyb.lambda-web.us-east-2.on.aws/v1/vendors/eol/pages-built

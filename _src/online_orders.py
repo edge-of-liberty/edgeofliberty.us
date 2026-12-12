@@ -226,7 +226,7 @@ def stage_publication(root=ROOT):
         if not review or review.get('state') not in ('applied','awaiting_publication'):continue
         path=Path(root)/review['plan']['slug']/'index.html'
         if not path.is_file():raise RuntimeError('Approved vendor page not generated')
-        marker=hashlib.sha256(json.dumps(review['plan'],sort_keys=True).encode()).hexdigest()
+        marker=hashlib.sha256((order['id']+json.dumps(review['plan'],sort_keys=True)).encode()).hexdigest()
         content=path.read_text();tag='<!-- eol-approved:'+marker+' -->'
         if tag not in content:path.write_text(content+'\n'+tag+'\n')
         if review.get('marker')!=marker:review['marker']=marker;save(order,review)
