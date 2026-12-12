@@ -48,13 +48,33 @@ def apply(planning,order):
     with sheets_order_lock() as check:
         return _apply(planning,order,check)
 
-def _apply(planning,order,check):
+def order_source(planning):
     sheets=planning.client.spreadsheets();book=planning.book
     read=lambda area:sheets.values().get(spreadsheetId=book,range=area,valueRenderOption='FORMULA').execute(num_retries=0).get('values',[])
     keys=sheets.values().get(spreadsheetId=book,range="'2027 Craft Fair Planning'!R8:AE9",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
     skus={('annual' if h=='Season Pass' else datetime.strptime(h+'-2027','%b-%d-%Y').date().isoformat()):str(k) for k,h in zip(keys[0],keys[1])}
     area="'DOWNLOAD orders'!A1:BK";before=read(area)
     if before[0][49:63]!=paypal_orders.HEADERS:raise RuntimeError('DOWNLOAD orders payment schema changed')
+    return sheets,book,read,area,before,skus
+
+def already_paid(planning,order):
+    if order.get('kind')=='page_change' or not order.get('captureId'):return False
+    _,_,_,_,before,skus=order_source(planning)
+    oid='EOL-SANDBOX-'+order['id']
+    lines=[r for r in before[1:] if len(r)>2 and r[2]==oid]
+    if not lines:return False
+    # Reuse the importer checks for capture, verified email and exact SKU set.
+    import_plan(order,before,skus)
+    if any(r[6]!='Paid' for r in lines):
+        raise RuntimeError('Imported payment status changed in DOWNLOAD orders; review before publishing')
+    occupied=set(skus.values()) if order['quote']['annual'] else {skus['annual'],*(r[41] for r in lines)}
+    for r in before[1:]:
+        if len(r)>41 and r[2]!=oid and str(r[3]).strip().casefold()==order['customer']['email'].casefold() and str(r[6]).strip().casefold() in ('paid','shared','double') and str(r[41]).split('-')[0] in occupied:
+            raise RuntimeError('Another order already occupies the requested space')
+    return True
+
+def _apply(planning,order,check):
+    sheets,book,read,area,before,skus=order_source(planning)
     planned,updates,new,_=import_plan(order,before,skus)
     if not updates:return
     props=sheets.get(spreadsheetId=book,fields='sheets(properties)').execute(num_retries=0)['sheets']

@@ -39,7 +39,7 @@ def slugify(name):
     import unicodedata
     return re.sub('[^a-z0-9]+','-',unicodedata.normalize('NFKD',name).encode('ascii','ignore').decode().lower().replace('&','')).strip('-')
 
-def make_plan(order,headers,rows,formulas,root=ROOT):
+def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     """Only selected cells change. Private identity is verified Order Email."""
     customer=order['customer'];email=customer['email'].casefold();idx={h:i for i,h in enumerate(headers)}
     for h in ['Company','order email','Season Pass','slug','Type',*FIELDS.values()]:
@@ -69,15 +69,16 @@ def make_plan(order,headers,rows,formulas,root=ROOT):
         for key,header in FIELDS.items():put(header,customer.get(key,''))
         put('slug',new_slug)
     if order.get('kind')!='page_change':
-        if cell(row,idx['Season Pass']):raise RuntimeError('Season pass already occupied; no duplicate purchase')
+        own_pass=imported and order['quote']['annual'] and cell(row,idx['Season Pass'])=='Paid'
+        if cell(row,idx['Season Pass']) and not own_pass:raise RuntimeError('Season pass already occupied; no duplicate purchase')
         if order['quote']['annual']:
             source=raw if not new else (formulas[0] if formulas else [])
             if not str(cell(source,idx['Season Pass'])).startswith('='):raise RuntimeError('Season Pass lookup formula missing; no Planning cells will be overwritten')
-            if any(cell(row,i) for h,i in idx.items() if re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',h)):raise RuntimeError('Existing dates make vendor ineligible for a season pass')
+            if not own_pass and any(cell(row,i) for h,i in idx.items() if re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',h)):raise RuntimeError('Existing dates make vendor ineligible for a season pass')
     if order.get('kind')!='page_change':
         for date in order['quote']['dates']:
             header=datetime.strptime(date,'%Y-%m-%d').strftime('%b-')+str(int(date[-2:]))
-            if header not in idx or cell(row,idx[header]):raise RuntimeError('Requested date is missing or already occupied; review existing orders')
+            if header not in idx or (cell(row,idx[header]) and not (imported and cell(row,idx[header])=='Paid')):raise RuntimeError('Requested date is missing or already occupied; review existing orders')
     files=[]
     if order['review']!='good':
         for key,filename in [('description','description.txt'),('products','products.txt')]:
@@ -173,7 +174,8 @@ def review_orders(dry_run=False,interactive=False):
             continue
         if not review:
             planning=planning or Planning();formatted=planning.read();raw=planning.read('FORMULA')
-            plan=make_plan(order,formatted[0],formatted[1:],raw[1:])
+            from approved_orders import already_paid
+            plan=make_plan(order,formatted[0],formatted[1:],raw[1:],imported=already_paid(planning,order))
             print('Vendor page:',plan['oldSlug'],'→',plan['slug'])
             if order.get('kind')!='page_change':print('DOWNLOAD orders: one Paid line per requested date, keyed by this order ID, date SKU and verified Order Email. Planning formulas remain unchanged.')
             for change in plan['updates']+plan['files']:print(f"{change.get('header',change.get('filename'))}:\n  Previous: {change['before']}\n  Proposed: {change['after']}")

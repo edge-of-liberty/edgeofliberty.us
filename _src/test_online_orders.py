@@ -168,3 +168,24 @@ class RenameTests(unittest.TestCase):
         self.assertEqual(len(data['vendors']),1);self.assertEqual(len(data['vendors'][0]['dates']),2)
         self.assertEqual(data['dates']['2026']['vendors'][0]['slug'],'new');self.assertEqual(data['vendors'][0]['name'],'New')
 if __name__=='__main__':unittest.main()
+
+class PreimportTests(unittest.TestCase):
+    def test_matching_automatic_import_only(self):
+        import approved_orders as importer
+        order,row=fixture()
+        order.update(state='paid',captureId='fixture-capture')
+        row[HEADERS.index('May-30')]='Paid'
+        line=['']*63
+        line[2]='EOL-SANDBOX-'+order['id'];line[3]=order['customer']['email']
+        line[6]='Paid';line[41]='270530';line[52]=order['captureId']
+        source=(None,None,None,None,[[],line],{'annual':'27SEASON','2027-05-30':'270530'})
+        with patch.object(importer,'order_source',return_value=source):
+            self.assertTrue(importer.already_paid(None,order))
+            self.assertEqual(orders.make_plan(order,HEADERS,[row],[row],imported=True)['updates'],[])
+            with self.assertRaises(RuntimeError):orders.make_plan(order,HEADERS,[row],[row])
+            for col in [6,41,52,3]:
+                old=line[col];line[col]='different'
+                with self.assertRaises(RuntimeError):importer.already_paid(None,order)
+                line[col]=old
+            source[4].append(line.copy());source[4][-1][2]='manual';source[4][-1][52]='other';source[4][-1][41]=270530
+            with self.assertRaisesRegex(RuntimeError,'Another order'):importer.already_paid(None,order)
