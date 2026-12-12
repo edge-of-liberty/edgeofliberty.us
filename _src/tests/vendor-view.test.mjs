@@ -101,3 +101,10 @@ test('payment failures and uncertainty have plain-language titles without claimi
  }
  assert.deepEqual(registrationSession({getItem:()=>null,setItem:()=>{}},'missing',true),{});
 });
+
+test('verified profile focuses the welcome before showing booked dates without scrolling to the bottom',async()=>{
+ const {focusWelcome}=await load('vendor-view.js');
+ const calls=[];
+ focusWelcome({focus:options=>calls.push(options),scrollIntoView:options=>calls.push(options)});
+ assert.deepEqual(calls,[{preventScroll:true},{block:'start',behavior:'instant'}]);
+});

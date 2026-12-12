@@ -33,3 +33,8 @@ export function profileValues(profile){
  for(const field of ['contactName','phone','shortDescription','description','products','website','store','facebook','instagram','youtube','tiktok','publicEmail','publicPhone'])values[field]=profile.vendor?.profile?.[field]||'';
  return values;
 }
+
+export function focusWelcome(heading){
+ heading.focus({preventScroll:true});
+ heading.scrollIntoView({block:'start',behavior:'instant'});
+}

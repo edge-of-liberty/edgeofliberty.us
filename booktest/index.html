@@ -34,9 +34,10 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
   <form id="code-form" hidden>
     <label>Enter your 6-digit code <span class="field-requirement">Required</span> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
     <button>Verify email</button>
+    <p id="verification-status" role="status"></p>
   </form>
   <form id="registration-form" hidden>
-    <h2 id="welcome">Tell us about your business</h2>
+    <h2 id="welcome" tabindex="-1" style="scroll-margin-top:6rem">Tell us about your business</h2>
     <section class="booking-status" aria-label="Your booking status">
       <strong id="booking-status"></strong><p id="confirmed-email"></p>
       <div id="booked-dates" class="booked-dates"></div>

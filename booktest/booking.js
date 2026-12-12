@@ -1,5 +1,5 @@
 import {profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,shortDescriptionState,setupErrors,showErrors} from './validation.js';
-import {vendorView,profileNotice,profileValues,previewPath,confirmationView,registrationSession,resetRegistrationSessions} from './vendor-view.js';
+import {focusWelcome,vendorView,profileNotice,profileValues,previewPath,confirmationView,registrationSession,resetRegistrationSessions} from './vendor-view.js';
 import {canReview,withDisabledButtons} from './review-state.js';
 import {loadPayPal,mountCheckout,paymentCallbacks,watchPayment} from './checkout.js';
 const api='https://6hy5v6405n5f1br8.dyb.lambda-web.us-east-2.on.aws/v1/vendors/eol/';
@@ -50,12 +50,36 @@ function updateReview(){
 }
 
 function line(parent,text){const p=document.createElement('p');p.textContent=text;parent.append(p);}
-$('email-form').onsubmit=event=>{event.preventDefault();const error=validateEmail(event.target.elements.email.value);if(!showErrors(event.target,error?{email:error}:{}))return;action(async()=>{const data=Object.fromEntries(new FormData(event.target));const result=await call('challenge','POST',data);challenge=result.challenge;$('code-form').hidden=false;notice(result.message);$('code-form').elements.code.focus();});};
-$('code-form').onsubmit=event=>{event.preventDefault();const error=validateCode(event.target.elements.code.value);if(!showErrors(event.target,error?{code:error}:{}))return;action(async()=>{profile=await call('verify','POST',{challenge,code:event.target.elements.code.value});token=profile.token;save();renderProfile();});};
+$('email-form').onsubmit=event=>{event.preventDefault();const error=validateEmail(event.target.elements.email.value);if(!showErrors(event.target,error?{email:error}:{}))return;action(async()=>{const data=Object.fromEntries(new FormData(event.target));const result=await call('challenge','POST',data);challenge=result.challenge;
+ $('code-form').reset();showErrors($('code-form'),{});$('verification-status').textContent='';
+ $('email-form').elements.email.oninput=()=>{challenge=null;$('code-form').hidden=true;};
+ $('code-form').hidden=false;notice(result.message);$('code-form').elements.code.focus();});};
+let verifying=false;
+$('code-form').onsubmit=event=>{
+ event.preventDefault();
+ if(verifying||!challenge)return;
+ const code=event.target.elements.code.value.trim(),error=validateCode(code);
+ if(!showErrors(event.target,error?{code:error}:{}))return;
+ verifying=true;
+ const pending=challenge;
+ $('verification-status').textContent='Checking your code…';
+ action(async()=>{
+  try{
+   const result=await call('verify','POST',{challenge:pending,code});
+   if(pending!==challenge)return;
+   profile=result;token=result.token;registration='';
+   try{save();}catch{/* Keep the in-memory session usable if storage is full. */}
+   renderProfile();
+   $('verification-status').textContent='';
+   $('code-form').reset();
+  }catch(error){
+   $('verification-status').textContent=error.name==='Error'?error.message:'We couldn’t load your registration. Try the same code again.';
+  }finally{verifying=false;}
+ });
+};
 function renderProfile(){
- $('email-form').hidden=true;$('code-form').hidden=true;
- if(profile.ambiguous){notice(profile.message);return;}
- form.hidden=false;$('welcome').textContent=profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
+ if(profile.ambiguous){$('code-form').hidden=true;notice(profile.message);$('notice').scrollIntoView();return;}
+ $('welcome').textContent=profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
  for(const [field,value] of Object.entries(profileValues(profile)))form.elements[field].value=value;
  updateShortDescription();
  $('vendor-actions').hidden=!profile.vendor;
@@ -74,6 +98,8 @@ function renderProfile(){
  renderDates();reviewChanged();
  notice(profileNotice(profile));
  updateReview();
+ $('email-form').hidden=true;$('code-form').hidden=true;form.hidden=false;
+ focusWelcome($('welcome'));
 }
 const formatDate=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 function renderDates(){
