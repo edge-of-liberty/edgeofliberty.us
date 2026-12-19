@@ -42,10 +42,15 @@ class VendorSectionsTests(unittest.TestCase):
                 self.assertNotIn('class="vendor-profile-section"',html)
                 self.assertNotIn('<h3>About the vendor</h3>',html);self.assertNotIn('<h3>Products and services</h3>',html)
     def test_display_links_without_changing_source(self):
-        html=self.render(None,None,{'website':'example.org','facebook':'mybusiness','instagram':'@shop','youtube':'channel/abc','pinterest':'shop','tiktok':'invalid link'})
-        for url in ['example.org','www.facebook.com/mybusiness','www.instagram.com/shop/','www.youtube.com/channel/abc','www.pinterest.com/shop/']:
+        html=self.render(None,None,{'website':'example.org','facebook':'mybusiness','instagram':'@shop','youtube':'channel/abc','tiktok':'invalid link'})
+        for url in ['example.org','www.facebook.com/mybusiness','www.instagram.com/shop/','www.youtube.com/channel/abc']:
             self.assertIn('href="https://'+url+'"',html)
         self.assertNotIn('invalid link',html)
+    def test_youtube_handle_and_complete_url(self):
+        url='https://www.youtube.com/channel/UCExample?view=1'
+        for value,expected in [('@MyShop','https://www.youtube.com/@MyShop'),(url,url)]:
+            self.assertIn('href="'+expected+'"',self.render(None,None,{'youtube':value}))
+        self.assertNotIn('>Youtube</a>',self.render(None,None,{'youtube':'UnverifiedName'}))
     def test_only_explicit_public_contacts_are_published(self):
         for public in [None,{'public_email':'public@example.com','public_phone':'555-public'}]:
             html=self.render('About text','Products text',public)

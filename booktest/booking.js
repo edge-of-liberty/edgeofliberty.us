@@ -1,4 +1,4 @@
-import {profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,shortDescriptionState,setupErrors,showErrors} from './validation.js?v=links';
+import {profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,shortDescriptionState,setupErrors,showErrors} from './validation.js?v=social4';
 import {focusWelcome,vendorView,profileNotice,profileValues,previewPath,confirmationView,registrationSession,resetRegistrationSessions,reviewRegistration,recoveryLink} from './vendor-view.js?v=receipt';
 import {passOffer,beginReview,canReview,withDisabledButtons,verificationFailure} from './review-state.js?v=review-pass';
 import {loadPayPal,mountCheckout,paymentCallbacks,watchPayment} from './checkout.js';

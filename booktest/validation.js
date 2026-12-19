@@ -11,7 +11,7 @@ export function validateProfile(values,{returning=false,editing=true}={}){
  for(const [key,max] of Object.entries(profileLimits)){
   const value=values[key]??'';
   if(typeof value!=='string'||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))errors[key]='Remove unsupported control characters.';
-  else if(Object.hasOwn(linkPlatforms,key)&&vendorLink(key,value)===null)errors[key]=linkPlatforms[key]?'Enter a username, @handle or complete profile URL.':'Enter a website address such as example.com.';
+  else if(Object.hasOwn(linkPlatforms,key)&&vendorLink(key,value)===null)errors[key]=key==='youtube'?'Enter your YouTube @handle or full channel URL.':'Enter a username, @handle or complete profile URL.';
   else if(max!==null&&value.length>max)errors[key]=`Use no more than ${max} characters.`;
  }
  if(/[\r\n]/.test(String(values.contactName??'').trim()))errors.contactName='Enter the contact name on one line.';
@@ -48,12 +48,13 @@ export function shortDescriptionState(value){
  return {text,count,counter:`${count}/70`,error};
 }
 // Same rules in the booking API and browser. Never turn arbitrary paths into links.
-const linkPlatforms={facebook:'facebook.com',instagram:'instagram.com',tiktok:'tiktok.com',youtube:'youtube.com',pinterest:'pinterest.com',website:'',store:''};
+const linkPlatforms={facebook:'facebook.com',instagram:'instagram.com',tiktok:'tiktok.com',youtube:'youtube.com'};
 export function vendorLink(field,value){
  const raw=value.trim(),domain=linkPlatforms[field];
+ if(!Object.hasOwn(linkPlatforms,field))return null;
  if(!raw)return '';
  if(raw.length>2048||/[\s\\<>"\x00-\x1f]/.test(raw))return null;
- if(/^https?:\/\//i.test(raw)||/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]|$)/i.test(raw)&&(!domain||raw.includes('/')||raw.endsWith(domain))){
+ if(/^https?:\/\//i.test(raw)||/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]|$)/i.test(raw)&&(raw.includes('/')||raw.endsWith(domain))){
   const link=/^https?:/i.test(raw)?raw:'https://'+raw;
   try{
    const u=new URL(link);
@@ -61,12 +62,13 @@ export function vendorLink(field,value){
    return link.length<=2048?link:null;
   }catch{return null;}
  }
- if(!domain||raw.startsWith('//'))return null;
+ if(raw.startsWith('//'))return null;
  const id=raw.replace(/^\//,'').replace(/\/$/,'').replace(/^@/,'');
  const prefix='https://www.'+domain+'/';
  if(field==='facebook'&&/^(groups\/[\w.-]+|profile\.php\?id=\d+)$/.test(id)||
     field==='youtube'&&/^(channel|c|user)\/[\w.-]+$/.test(id))return prefix+id;
- const pattern={facebook:/^[a-z0-9.]+$/i,instagram:/^[\w.]{1,30}$/,tiktok:/^[\w.]{1,24}$/,youtube:/^[\w.-]+$/,pinterest:/^\w+$/};
+ if(field==='youtube'&&!/^\/?@/.test(raw))return null;
+ const pattern={facebook:/^[a-z0-9.]+$/i,instagram:/^[\w.]{1,30}$/,tiktok:/^[\w.]{1,24}$/,youtube:/^[\w.-]+$/};
  if(!pattern[field].test(id)||id.includes('..')||id.startsWith('.')||id.endsWith('.')||id.length>100)return null;
- return prefix+(['youtube','tiktok'].includes(field)?'@':'')+id+(['instagram','pinterest'].includes(field)?'/':'');
+ return prefix+(['youtube','tiktok'].includes(field)?'@':'')+id+(field==='instagram'?'/':'');
 }

@@ -52,7 +52,11 @@ test('short description uses trimmed 10–70 character bounds and an accurate co
  assert.equal(shortDescriptionState('😀'.repeat(10)).counter,'10/70');
 });
 test('public links accept handles, platform paths and existing URLs, rejecting ambiguous text',()=>{
- for(const [key,raw,expected] of [['instagram','mybusiness','https://www.instagram.com/mybusiness/'],['facebook','groups/mybusiness','https://www.facebook.com/groups/mybusiness'],['pinterest','@business','https://www.pinterest.com/business/'],['tiktok','/@shop','https://www.tiktok.com/@shop'],['youtube','@shop','https://www.youtube.com/@shop'],['website','example.org','https://example.org']])assert.equal(vendorLink(key,raw),expected);
+ for(const [key,raw,expected] of [['instagram','mybusiness','https://www.instagram.com/mybusiness/'],['facebook','groups/mybusiness','https://www.facebook.com/groups/mybusiness'],['tiktok','/@shop','https://www.tiktok.com/@shop'],['youtube','@shop','https://www.youtube.com/@shop'],['youtube','channel/UCExample','https://www.youtube.com/channel/UCExample']])assert.equal(vendorLink(key,raw),expected);
+ const channel='https://www.youtube.com/channel/UCExample?view=1';
+ assert.equal(vendorLink('youtube',channel),channel);
+ assert.match(validateProfile({...base,youtube:'PlainName'}).youtube,/@handle/);
+ assert.equal(vendorLink('unsupported','@shop'),null);
  const url='https://www.instagram.com/Shop/?ref=site';assert.equal(vendorLink('instagram',url),url);
  for(const value of ['not a handle','//example.com','javascript:alert(1)','a/b','https://bad','@'])assert.ok(validateProfile({...base,instagram:value}).instagram);
 });

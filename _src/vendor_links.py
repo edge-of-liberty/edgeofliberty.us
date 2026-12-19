@@ -3,13 +3,13 @@ import re
 from urllib.parse import urlsplit
 
 DOMAINS = dict(facebook='facebook.com', instagram='instagram.com', tiktok='tiktok.com',
-               youtube='youtube.com', pinterest='pinterest.com', website='', store='')
+               youtube='youtube.com')
 PATTERNS = dict(facebook=r'[a-z0-9.]+', instagram=r'[\w.]{1,30}', tiktok=r'[\w.]{1,24}',
-                youtube=r'[\w.-]+', pinterest=r'\w+')
+                youtube=r'[\w.-]+')
 
 def vendor_link(field, value):
     raw = (value or '').strip()
-    domain = DOMAINS[field]
+    domain = DOMAINS.get(field, '')  # Website/store are formatted only for public display.
     if not raw or len(raw)>2048 or re.search(r'[\s\\<>"\x00-\x1f]',raw):
         return ''
     absolute = re.match(r'https?://[^/]',raw,re.I)
@@ -27,5 +27,6 @@ def vendor_link(field, value):
     prefix = 'https://www.'+domain+'/'
     paths = {'facebook':r'groups/[\w.-]+|profile\.php\?id=\d+', 'youtube':r'(channel|c|user)/[\w.-]+'}
     if field in paths and re.fullmatch(paths[field],handle,re.ASCII):return prefix+handle
+    if field=='youtube' and not re.match(r'/?@',raw):return ''
     if not re.fullmatch(PATTERNS[field],handle,re.I|re.ASCII) or '..' in handle or handle.startswith('.') or handle.endswith('.') or len(handle)>100:return ''
-    return prefix+('@' if field in ('youtube','tiktok') else '')+handle+('/' if field in ('instagram','pinterest') else '')
+    return prefix+('@' if field in ('youtube','tiktok') else '')+handle+('/' if field=='instagram' else '')

@@ -16,7 +16,7 @@ def fixture():
 class ReviewTests(unittest.TestCase):
     def test_normalized_sheet_updates_new_and_returning(self):
         order,row=fixture()
-        order['customer'].update(facebook='horsedog',instagram='@horsedog',tiktok='@horsedog')
+        order['customer'].update(youtube='@Maker',facebook='horsedog',instagram='@horsedog',tiktok='@horsedog')
         for new in (True,False):
             order.update(returning=not new,participated='no' if new else 'yes',review='new' if new else 'edit')
             rows=[] if new else [row]
@@ -25,6 +25,7 @@ class ReviewTests(unittest.TestCase):
             updates={item['header']:item['after'] for item in plan['updates']}
             self.assertEqual(updates['Facebook'],'https://www.facebook.com/horsedog')
             self.assertEqual(updates['Instagram'],'https://www.instagram.com/horsedog/')
+            self.assertEqual(updates['Youtube'],'https://www.youtube.com/@Maker')
             self.assertEqual(updates['TikTok'],'https://www.tiktok.com/@horsedog')
             self.assertNotIn('May-30',updates)
         order['customer']['instagram']='bad handle'
