@@ -1,15 +1,18 @@
 ---
 layout: default
-title: "2027 Vendor Registration"
-description: "Register your business for Edge of Liberty's 2027 craft fair season."
+title: "2027 Valparaiso Craft Fair Vendor Fees, Dates and Booking | The Edge of Liberty"
+description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs for $250 or individual fairs from $25 in advance."
 ---
+
 <link rel="stylesheet" href="/booktest/booking.css">
-<article id="vendor-booking">
-  <h1>Welcome to The Edge of Liberty!</h1>
-  <div class="registration-intro">
-    <p>New to our craft fairs? We're so happy you found us! Whether you're just getting started or have been sharing your creations for years, we'd love to have you join our community of makers, growers, and dreamers.</p>
-    <p>Returning vendor? Welcome back! We're looking forward to another wonderful season together!</p>
-    <p>Let's get you started!</p>
+<article>
+  {% include booking-options.html registration=true %}
+  <section id="vendor-booking" hidden>
+  <button id="back-options" type="button" class="secondary">Back to booking options</button>
+  <p id="option-summary" aria-live="polite"></p>
+  <div id="registration-intro">
+    <h2>Let's get you registered!</h2>
+    <p>First, we'll verify your email so your vendor information stays secure.</p>
   </div>
   <p id="notice" role="status" aria-live="polite"></p>
   <details id="sandbox-access" hidden>
@@ -141,6 +144,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <iframe id="vendor-frame" title="Your published vendor page" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" hidden></iframe>
     <p class="field-help">Preview not displaying? Use the full-page link above. Your form stays here.</p>
   </aside></div>
+  </section>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
 <script type="module" src="/booktest/booking.js"></script>

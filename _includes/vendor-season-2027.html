@@ -2,16 +2,17 @@
   {% unless include.compact %}
   <h2>2027 outdoor vendor fees in Valparaiso, Indiana</h2>
   {% endunless %}
+  {% if include.compact %}
+  <p>Each vendor space includes a <strong>12′ × 12′ area with ample parking for your vehicle beside it</strong>.</p>
+  <p>Our craft fairs are held outdoors, rain or shine. Electricity and water are not provided.</p>
+  {% else %}
   <p>Each vendor space is <strong>12 feet by 12 feet</strong>. Visitor admission is free. These prices are for vendors, in US dollars.</p>
-  {% unless include.compact %}
   <p>Season pass for all 13 fairs: $250. Individual spaces open April 1, 2027 at $25 in advance, $40 within 30 days and $50 starting the Sunday before the fair. Online booking closes at midnight Central time (America/Chicago) as the fair day begins.</p>
-  {% endunless %}
   <h2 id="fair-dates">2027 Sunday schedule</h2>
   <p>All 13 fairs run on alternate Sundays, May 16 through October 31, from 10 am to 3 pm, rain or shine, at 606 N Calumet Ave, Valparaiso, Indiana 46383, in Liberty Township.</p>
-  {% unless include.compact %}
   <p><a href="/may-16-2027/">May 16</a> · <a href="/may-30-2027/">May 30</a> · <a href="/june-13-2027/">June 13</a> · <a href="/june-27-2027/">June 27</a> · <a href="/july-11-2027/">July 11</a> · <a href="/july-25-2027/">July 25</a> · <a href="/august-08-2027/">August 8</a> · <a href="/august-22-2027/">August 22</a> · <a href="/september-05-2027/">September 5</a> · <a href="/september-19-2027/">September 19</a> · <a href="/october-03-2027/">October 3</a> · <a href="/october-17-2027/">October 17</a> · <a href="/october-31-2027/">October 31</a></p>
-  {% endunless %}
+  {% endif %}
   <h2 id="vendor-policies">Who can sell and what should I bring?</h2>
-  <p>We welcome home-based artisans, growers and makers. Resellers and commercial businesses are not eligible. Arrive between 9 and 9:30 am with your own canopy, table and chairs. Many spaces have nearby parking. A vendor-only restroom is available.</p>
+  <p>We welcome home-based artisans, growers and makers. Resellers and commercial businesses are not eligible. Arrive between 9 and 9:30 am with your own canopy, table and chairs.{% unless include.compact %} Many spaces have nearby parking.{% endunless %} A vendor-only restroom is available.</p>
   <p>Booth fees are nonrefundable. Read event updates in our <a href="https://www.facebook.com/groups/eolcraftfair">private vendor Facebook group</a>. Questions? Email <a href="mailto:craft-fairs@edgeofliberty.us">craft-fairs@edgeofliberty.us</a>.</p>
 </section>

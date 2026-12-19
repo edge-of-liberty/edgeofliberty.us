@@ -1,0 +1,21 @@
+<style>
+  #booking-options .date-booking-button, #coming-soon button {border:0;font-family:inherit;font-size:inherit;cursor:pointer;text-align:center;max-width:100%}
+  #booking-options[hidden], #vendor-booking[hidden] {display:none!important}
+  @media (max-width: 1050px) {
+    .site-header .site-nav {display:none}
+    .site-header .brand {min-width:0;flex-shrink:1}
+    .site-header .brand-link {white-space:normal;line-height:1.2;gap:.5rem}
+    .site-header .menu-toggle {flex:none;min-width:44px;min-height:44px}
+    #booking-options, #vendor-booking {overflow-wrap:anywhere}
+  }
+</style>
+  <h1 id="booking-heading" tabindex="-1" style="scroll-margin-top:6rem">2027 Vendor Spaces</h1>
+  <div id="booking-options">
+  <h2>Season Pass — All 13 Fairs: $250</h2>
+  <p><strong>Get 3 events FREE!</strong></p>
+  <p><a id="season-option" class="date-booking-button" href="{% if include.registration %}#vendor-booking{% else %}https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space/v/27SEASON{% endif %}">Get Your 2027 Season Pass</a></p>
+  <h2>Individual Fair: $25 when booked in advance</h2>
+  <p><button type="button" id="individual-option" class="date-booking-button"{% unless include.registration %} aria-haspopup="dialog"{% endunless %}>Reserve Individual Fair Dates</button></p>
+  {% include vendor-season-2027.html compact=true %}
+  <p><strong>Questions about participating? <a href="/craft-fairs/#account-email">Read our Vendor Registration FAQ.</a></strong></p>
+  </div>

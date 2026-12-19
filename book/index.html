@@ -5,12 +5,20 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
 ---
 
 <article>
-  <h1>2027 Vendor Spaces</h1>
-  <h2>Season Pass — All 13 Fairs: $250</h2>
-  <p><strong>Get 3 events FREE!</strong></p>
-  <p><a class="date-booking-button" href="https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space/v/27SEASON">Get Your 2027 Season Pass</a></p>
-  <h2>Individual Fair: $25 when booked in advance</h2>
-  <p>Individual craft fair dates will be available to book beginning April 1, 2027.</p>
-  {% include vendor-season-2027.html compact=true %}
-  <p><a href="/craft-fairs/#account-email">Vendor account email and registration FAQ</a></p>
+  {% include booking-options.html %}
+  <dialog id="coming-soon" aria-labelledby="coming-title" aria-describedby="coming-description">
+    <button type="button" aria-label="Close" style="float:right;background:transparent;font-size:1.5rem;padding:.5rem">×</button>
+    <h2 id="coming-title">Coming Soon!</h2>
+    <p id="coming-description">Individual fair date reservations aren't open yet. Check back soon!</p>
+    <button type="button" autofocus class="date-booking-button">Got It</button>
+  </dialog>
 </article>
+<style>
+  #coming-soon {max-width:min(26rem,90vw);padding:1.5rem;border:1px solid var(--border);border-radius:var(--radius)}
+  #coming-soon::backdrop {background:rgba(0,0,0,.45)}
+</style>
+<script>
+  const comingSoon=document.getElementById('coming-soon');
+  document.getElementById('individual-option').onclick=()=>comingSoon.showModal();
+  for(const button of comingSoon.querySelectorAll('button'))button.onclick=()=>comingSoon.close();
+</script>

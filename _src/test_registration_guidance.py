@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class GuidanceTests(unittest.TestCase):
     def test_welcome_and_private_account_email_guidance(self):
         page=(ROOT/'booktest/index.html').read_text()
-        for text in ['Welcome to The Edge of Liberty!', "Let's get you started!", 'Your Email Address', 'Your account email is private.', 'Public Email Address', 'href="/craft-fairs/#account-email"', 'id="email-form"', 'name="email"', 'id="notice"']:
+        for text in ["Let's get you registered!", 'Your Email Address', 'Your account email is private.', 'Public Email Address', 'href="/craft-fairs/#account-email"', 'id="email-form"', 'name="email"', 'id="notice"']:
             self.assertIn(text,page)
     def test_faq_has_email_anchor_and_no_obsolete_store_instructions(self):
         page=(ROOT/'craft-fairs/index.html').read_text()
@@ -18,7 +18,7 @@ class GuidanceTests(unittest.TestCase):
         terms=(ROOT/'_includes/vendor-season-2027.html').read_text()
         for text in ['America/Chicago','12 feet by 12 feet','$25','$40','$50','$250','April 1, 2027','nonrefundable']:
             self.assertIn(text,terms)
-        self.assertIn('{% include vendor-season-2027.html compact=true %}',(ROOT/'book/index.html').read_text())
+        self.assertIn('{% include vendor-season-2027.html compact=true %}',(ROOT/'_includes/booking-options.html').read_text())
         graph=json.loads((ROOT/'_includes/events_schema.json').read_text().split('>',1)[1].split('</script>')[0])
         dates=[e['url'].split('/')[-2] for e in graph['@graph'] if e.get('startDate','').startswith('2027-')]
         self.assertEqual(len(set(dates)),13)

@@ -9,17 +9,56 @@ const $=id=>document.getElementById(id),form=$('registration-form');
 for(const target of [$('email-form'),$('code-form'),form])setupErrors(target);
 for(const [key,max] of Object.entries(profileLimits))if(max!==null)form.elements[key].maxLength=max;
 const resetApplied=resetRegistrationSessions(sessionStorage,location.pathname,params);
+const managing=params.get('manage')==='1';
 const saved=registrationSession(sessionStorage,storageKey,params.get('manage')==='1');
 if(resetApplied||params.get('manage')==='1'){params.delete('manage');history.replaceState(null,'',location.pathname+(params.size?'?'+params.toString():''));}
 let stopPaymentWatch;
 let token=saved.token||'',registration=saved.registration||'',profile,challenge,selection,priced,requestId,checkout;
+let option=saved.option==='season'?'season':'individual';
+let individualDates=new Set();
+function describeOption(){
+ const title=document.createElement('strong');
+ const page=profile&&form.elements.pageOnly.checked;
+ title.textContent=page?'Vendor page update':option==='season'?'Season Pass — All 13 Fairs · $250':'Individual Fair Dates · $25 in advance';
+ $('option-summary').replaceChildren(title);
+ if(!page)$('option-summary').append(document.createElement('br'),option==='season'?'Includes a 12′ × 12′ space at each fair.':'Choose your dates to see current prices and your total before paying.');
+}
+function chooseOption(requested){
+ const annual=requested==='season'&&!$('annual-choice').hidden;
+ form.elements.annual.checked=annual;
+ option=annual?'season':'individual';
+ describeOption();
+ $('dates-error').hidden=true;
+ renderDates();updateReview();
+ if(requested==='season'&&!annual&&!profile.existing.annual)notice('A season pass is unavailable for this registration. Choose from the available dates below.');
+}
+function openBooking(requested){
+ $('booking-options').hidden=true;
+ $('vendor-booking').hidden=false;
+ if(!registration){
+  option=requested;
+  if(profile&&(!form.hidden||!$('order-summary').hidden)){
+   $('order-summary').hidden=true;form.hidden=false;
+   if(form.elements.pageOnly.checked&&!profile.existing.annual)setIntent('booking');
+   chooseOption(requested);
+  }
+ }
+ describeOption();
+ focusWelcome($('booking-heading'));
+}
+$('season-option').onclick=event=>{event.preventDefault();openBooking('season');};
+$('individual-option').onclick=()=>openBooking('individual');
+$('back-options').onclick=()=>{
+ $('vendor-booking').hidden=true;$('booking-options').hidden=false;
+ focusWelcome($('booking-heading'));
+};
 const notice=message=>{$('notice').textContent=message;$('notice').hidden=!message;};
 const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100);
 const sandboxKey=$('sandbox-key');
 sandboxKey.value=sessionStorage.getItem('eol-sandbox-key')||'';
 sandboxKey.oninput=()=>sessionStorage.setItem('eol-sandbox-key',sandboxKey.value);
 $('clear-sandbox').onclick=()=>{sessionStorage.removeItem('eol-sandbox-key');sessionStorage.removeItem(storageKey);location.assign('/booktest/');};
-const save=()=>sessionStorage.setItem(storageKey,JSON.stringify({token,registration}));
+const save=()=>sessionStorage.setItem(storageKey,JSON.stringify({token,registration,option}));
 const messages={vendor_identity_requires_review:'Contact the organizer to verify your registration before booking.',vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'Online booking is temporarily unavailable. Contact us for walk-in availability.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'Registration is restricted to invited email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. We will check the existing payment automatically.',test_not_authorized:'Authorization was not accepted.'};
 async function call(path,method='GET',data){
  const response=await fetch(api+path+(internal?'?flow=internal':''),{method,signal:AbortSignal.timeout(15000),headers:{...(sandboxKey.value?{'X-EOL-Sandbox-Key':sandboxKey.value}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{}),...(internal&&form.elements.testKey.value?{'X-EOL-Test-Key':form.elements.testKey.value}:{})},...(data?{body:JSON.stringify(data)}:{})});
@@ -80,6 +119,7 @@ $('code-form').onsubmit=event=>{
 $('prior-yes').onclick=()=>{$('prior-help').hidden=false;$('prior-no').hidden=true;};
 $('prior-no').onclick=()=>{$('participation').hidden=true;renderProfile(true);};
 function renderProfile(newVendor=false){
+ $('registration-intro').hidden=true;
  if(profile.ambiguous){$('code-form').hidden=true;notice(profile.message);$('notice').scrollIntoView();return;}
  if(!profile.vendor&&!newVendor){
   $('email-form').hidden=true;$('code-form').hidden=true;$('participation').hidden=false;
@@ -102,15 +142,16 @@ function renderProfile(newVendor=false){
  $('pass-price').textContent=profile.passMinor?money(profile.passMinor):'';
  $('annual-choice').hidden=!profile.offers||Object.values(profile.offers).some(o=>o.closed||o.soldOut)||profile.existing.annual||profile.existing.dates.length>0;
  $('internal-test').hidden=!internal;
- renderDates();reviewChanged();
+ reviewChanged();
  notice(profileNotice(profile));
+ chooseOption(option);
  updateReview();
  $('email-form').hidden=true;$('code-form').hidden=true;form.hidden=false;
  focusWelcome($('welcome'));
 }
 const formatDate=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 function renderDates(){
- const chosen=new Set([...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value));$('dates').replaceChildren();
+ const chosen=individualDates;$('dates').replaceChildren();
  for(const date of profile.dates){const label=document.createElement('label'),check=document.createElement('input'),span=document.createElement('span');check.type='checkbox';check.name='dates';check.value=date;const booked=profile.existing.annual||profile.existing.dates.includes(date);if(booked)continue;const offer=profile.offers?.[date];
   check.disabled=!offer||offer.closed||offer.soldOut||form.elements.annual.checked;
   check.checked=form.elements.annual.checked||(!check.disabled&&chosen.has(date));
@@ -132,11 +173,11 @@ function reviewChanged(){
  showErrors(form,{});
 }
 
-form.elements.annual.onchange=()=>{$('dates-error').hidden=true;renderDates();updateReview();};
-$('dates').onchange=()=>{$('dates-error').hidden=true;updateReview();};
+form.elements.annual.onchange=()=>chooseOption(form.elements.annual.checked?'season':'individual');
+$('dates').onchange=()=>{individualDates=new Set([...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value));$('dates-error').hidden=true;updateReview();};
 function setIntent(intent){
  const page=!!profile.vendor&&(intent==='page'||profile.existing.annual);
- form.elements.pageOnly.checked=page;
+ form.elements.pageOnly.checked=page;describeOption();
  form.elements.review.value=page?'edit':profile.vendor?'good':'new';
  $('purchase-controls').hidden=page||profile.existing.annual;
  $('edit-profile').hidden=page||!profile.vendor;
@@ -221,6 +262,8 @@ async function resumePayment(result){
  await preparePayment();
 }
 function renderResult(result){
+ $('registration-intro').hidden=true;
+ $('option-summary').hidden=true;
  form.hidden=true;$('email-form').hidden=true;$('code-form').hidden=true;$('order-summary').hidden=true;$('result').hidden=false;$('result-details').replaceChildren();
  const paid=result.state==='paid',view=confirmationView(result);$('result-title').textContent=view.title;
  line($('result-details'),'Confirmation reference: '+result.id);
@@ -240,7 +283,14 @@ function renderResult(result){
 $('capture').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration+'/capture','POST',{})));
 $('check-status').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration)));
 $('cancel').onclick=()=>action(async()=>{renderResult(await call('registrations/'+registration+'/cancel','POST',{}));sessionStorage.removeItem(storageKey);notice('Unpaid registration cancelled. Reload this page to start a new selection.');});
+if((registration&&token)||managing)openBooking(option);
 if(registration&&token){action(async()=>{const result=await call('registrations/'+registration);renderResult(result);if(['capturing','awaiting_approval'].includes(result.state))confirmPayment();if(params.get('cancel')==='1')notice('Payment was not completed. Return to secure payment or cancel the unpaid registration below.');});}
-else if(token){action(async()=>{profile=await call('profile');renderProfile();});}
+else if(token){
+ const restore=()=>action(async()=>{profile=await call('profile');renderProfile();});
+ if(managing)restore();
+ else $('booking-options').addEventListener('click',event=>{
+  if(event.target.closest('#season-option,#individual-option')&&!profile)restore();
+ });
+}
 
 $('manage-registration').href='/booktest/?manage=1'+(internal?'&flow=internal':'');

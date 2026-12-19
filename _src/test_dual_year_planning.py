@@ -185,14 +185,23 @@ class RenderingTests(unittest.TestCase):
 
 class BookingInfoTests(unittest.TestCase):
     def test_exact_information_and_no_ordering_controls(self):
-        text=(ROOT/'book/index.html').read_text()
+        production=(ROOT/'book/index.html').read_text()
+        shared=(ROOT/'_includes/booking-options.html').read_text()
+        text=production+shared
+        self.assertIn('{% include booking-options.html %}',production)
+        self.assertIn('{% include booking-options.html registration=true %}',(ROOT/'booktest/index.html').read_text())
+        self.assertIn('Reserve Individual Fair Dates',shared)
+        self.assertIn('href="/craft-fairs/#account-email"',shared)
+        self.assertIn('comingSoon.showModal()',production)
+        self.assertIn('comingSoon.close()',production)
         for phrase in ['2027 Vendor Spaces','Season Pass — All 13 Fairs: $250','Get 3 events FREE!','Individual Fair: $25 when booked in advance']:
             self.assertIn(phrase,text)
-        for forbidden in ['early-bird','december 31','january 1','<form', '<input', 'paypal', 'checkout', '<script', 'online season pass sales begin in january', 'available in person']:
+        for forbidden in ['early-bird','december 31','january 1','<form', '<input', 'paypal', 'checkout', '/booktest/', 'fetch(', 'april 1', 'online season pass sales begin in january', 'available in person']:
             self.assertNotIn(forbidden,text.lower())
         self.assertIn('layout: default',text)
         url='https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space/v/27SEASON'
-        self.assertEqual(text.count(f'href="{url}"'),1)
+        self.assertEqual(text.count(url),1)
+        self.assertIn('{% if include.registration %}#vendor-booking{% else %}'+url+'{% endif %}',shared)
         self.assertIn('Get Your 2027 Season Pass</a>',text)
 
 
