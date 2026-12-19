@@ -99,11 +99,16 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     old_slug=str(cell(row,idx['slug'])) if not new else None
     if old_slug and not PATTERN.fullmatch(old_slug):raise RuntimeError('Existing slug is invalid')
     identity_readonly=not new and any(str(cell(raw,idx[h])).startswith('=') for h in ('Company','slug'))
-    proposed=customer['name'] if order['review']!='good' and not identity_readonly else str(cell(row,idx['Company']))
+    reuse=order.get('historicalSlug')
+    if reuse:
+        if not new or order.get('mode')!='sandbox' or order['review']!='good' or not PATTERN.fullmatch(reuse) or not (Path(root)/reuse/'index.html').is_file() or reuse in aliases_load(root):
+            raise RuntimeError('Historical vendor page changed; review identity before publication')
+        old_slug=reuse
+    proposed=customer['name'] if new or order['review']!='good' and not identity_readonly else str(cell(row,idx['Company']))
     previous_name=(order.get('previousProfile') or {}).get('name')
     if not new and previous_name and proposed!=cell(row,idx['Company']) and previous_name!=cell(row,idx['Company']):
         raise RuntimeError('Organizer changed Company after submission; review before applying')
-    new_slug=slugify(proposed) if new or proposed!=cell(row,idx['Company']) else old_slug
+    new_slug=reuse or (slugify(proposed) if new or proposed!=cell(row,idx['Company']) else old_slug)
     if new and any(str(cell(r,idx['Company'])).strip().casefold()==proposed.strip().casefold() for r in rows):raise RuntimeError('Business already exists; verify identity before creating a row')
     if not new_slug or (new_slug!=old_slug and ((Path(root)/new_slug).exists() or new_slug in aliases_load(root))):raise RuntimeError('Proposed vendor URL conflicts with an existing page')
     other=[str(cell(r,idx['slug'])) for i,r in enumerate(rows) if i!=row_index]
@@ -114,7 +119,8 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
         if str(before).startswith('=') or (identity_readonly and header in ('Company','slug')):return
         if before!=value:updates.append({'column':column,'header':header,'before':before,'after':value})
     if new:put('order email',customer['email'])
-    if order['review']!='good':
+    if reuse and slugify(proposed)!=reuse:put('slug',reuse)
+    if reuse or order['review']!='good':
         for key,header in FIELDS.items():
             value=customer.get(key,'')
             previous=order.get('previousProfile') or {}
@@ -187,6 +193,14 @@ class Planning:
             raise RuntimeError('Planning or Orders identity changed; no write attempted')
     def read(self,mode='FORMATTED_VALUE'):
         return self.client.spreadsheets().values().get(spreadsheetId=self.book,range=f"'{TAB}'!A9:AQ",valueRenderOption=mode).execute(num_retries=0).get('values',[])
+    def verify_archive(self,order):
+        slug=order.get('historicalSlug')
+        if not slug:return
+        rows=self.client.spreadsheets().values().get(spreadsheetId=self.book,range="'2026 Craft Fair Planning'!A9:AQ").execute(num_retries=0)['values']
+        headers=rows[0]
+        matches=[r for r in rows[1:] if cell(r,headers.index('slug'))==slug]
+        if len(matches)!=1 or cell(matches[0],headers.index('order email')).strip().casefold()!=order['customer']['email'].casefold() or cell(matches[0],0).strip()!=order['customer']['name']:
+            raise RuntimeError('Historical identity changed; review before publication')
     def apply(self,plan):
         if any(u['header']=='Season Pass' or re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',u['header']) for u in plan['updates']):raise RuntimeError('Unsafe legacy approval plan blocked; migrate before processing')
         data=self.read('FORMULA');row=plan['row'];existing=data[row-9] if len(data)>row-9 else []
@@ -281,6 +295,7 @@ def apply_approval(order,review,planning):
             safe_plan=protect_profile_plan(review['plan'],formatted[0],formatted[row],before_formulas[row])
             if safe_plan!=review['plan']:
                 review=save(order,{**review,'plan':safe_plan,'businessName':safe_plan['businessName'],'pageUrl':'https://www.edgeofliberty.us/'+safe_plan['slug']+'/'})
+        if order.get('historicalSlug'):planning.verify_archive(order)
         planning.apply(review['plan']);apply_files(review['plan'])
 
         after_formulas=planning.read('FORMULA')

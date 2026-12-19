@@ -14,6 +14,23 @@ def fixture():
     for key,value in {'Company':'Original','order email':'vendor@example.com','slug':'original','May-16':'Paid'}.items():row[HEADERS.index(key)]=value
     return order,row
 class ReviewTests(unittest.TestCase):
+    def test_historical_page_reuse_preserves_files_and_rejects_duplicate_row(self):
+        order,row=fixture()
+        order.update(mode='sandbox',returning=False,participated='no',historicalSlug='original')
+        with tempfile.TemporaryDirectory() as root:
+            folder=Path(root)/'original';folder.mkdir()
+            for name in ('index.html','description.txt','products.txt'):
+                (folder/name).write_text('Existing')
+            plan=orders.make_plan(order,HEADERS,[],[],root=root)
+            self.assertEqual(plan['oldSlug'],plan['slug'])
+            self.assertEqual(plan['files'],[])
+            self.assertEqual({u['header']:u['after'] for u in plan['updates']}['Company'],'Original')
+            for _ in range(2):orders.apply_files(plan,root)
+            self.assertTrue(all(f.read_text()=='Existing' for f in folder.iterdir()))
+            with self.assertRaises(RuntimeError):orders.make_plan(order,HEADERS,[row],[row],root=root)
+            row[HEADERS.index('order email')]='different@example.org'
+            with self.assertRaises(RuntimeError):orders.make_plan(order,HEADERS,[row],[row],root=root)
+
     def test_new_vendor_plan_uses_verified_email_and_no_legacy_records(self):
         order,_=fixture();order.update(returning=False,review='new',participated='no')
         plan=orders.make_plan(order,HEADERS,[],[])

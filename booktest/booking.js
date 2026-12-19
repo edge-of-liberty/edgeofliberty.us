@@ -169,10 +169,11 @@ function showMatch(match,verified){
   lookupResult.textContent=match.ambiguous?'More than one page matches. Please contact the organizer.':'No matching page found. Check your details, try another search or start a new vendor page.';
   return;
  }
- previousProfile=match.canContinue&&verified?.vendor?verified:null;
+ previousProfile=match.canContinue&&(verified?.vendor||verified?.historical?.name)?verified:null;
  $('continue-existing').hidden=!previousProfile;
- lookupResult.textContent=match.name+(previousProfile?' — Continue with your previous email to manage this page.':' — To use this page, contact the organizer to verify ownership and connect your email.');
- showPreview(match.pageUrl);
+ $('continue-existing').textContent='Continue with verified information';
+ lookupResult.textContent=match.name+(previousProfile?' — Continue to confirm your information and book.':' — Enter the email used for this registration to verify ownership, or contact the organizer.');
+ if(match.pageUrl)showPreview(match.pageUrl);
 }
 function search(actionFn){
  const version=lookupVersion;
@@ -196,7 +197,7 @@ $('find-page').onsubmit=event=>{
    $('previous-proof').hidden=false;$('previous-code').focus();return;
   }
   const match=await call('lookup','POST',{previousEmail,pageUrl});
-  if(version===lookupVersion)showMatch(match);
+  if(version===lookupVersion)showMatch(match,profile);
  });
 };
 $('previous-proof').onsubmit=event=>{
@@ -217,7 +218,7 @@ $('continue-existing').onclick=()=>{
  profile=previousProfile;token=profile.token;registration='';
  resetLookup();$('participation').hidden=true;
  try{save();}catch{/* Session remains usable in memory. */}
- renderProfile();
+ renderProfile(true);
 };
 function renderProfile(newVendor=false){
  if(saved.token===token)offerRecovery(saved.pending??profile.pending);
@@ -226,16 +227,27 @@ function renderProfile(newVendor=false){
  if(!profile.vendor&&!newVendor){
   $('email-form').hidden=true;$('code-form').hidden=true;$('participation').hidden=false;
   focusWelcome($('prior-question'));
-  const version=lookupVersion;
-  call('lookup','POST',{previousEmail:profile.confirmedEmail}).then(match=>{
-   if(version===lookupVersion&&match.found)showMatch(match);
-  }).catch(()=>{if(version===lookupVersion)lookupResult.textContent='We couldn’t check earlier pages automatically. Try Find My Page.';});
+  const prior=profile.historical;
+  if(prior?.conflict){$('create-vendor-page').hidden=true;lookupResult.textContent='We found a possible match under another registration. Verify the current registration email or contact the organizer.';}
+  else if(prior?.name){
+   previousProfile=profile;
+   $('continue-existing').hidden=false;
+   $('continue-existing').textContent=prior.pageUrl?'Book with my existing page':'Complete my vendor information';
+   lookupResult.textContent=prior.name+(prior.pageUrl?' — We found your existing page.':' — Please confirm your details and fill in anything missing.');
+   if(prior.pageUrl){
+    $('create-vendor-page').hidden=true;
+    showPreview(prior.pageUrl);
+   }
+  }
   return;
  }
+ if(profile.historical?.pageUrl)profile.vendor=profile.historical;
  $('welcome').textContent=profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
- for(const [field,value] of Object.entries(profileValues(profile)))form.elements[field].value=value;
+ for(const [field,value] of Object.entries(profileValues(profile.historical?.name?{vendor:profile.historical}:profile)))form.elements[field].value=value;
  updateShortDescription();
  $('vendor-actions').hidden=!profile.vendor;
+ $('choose-page').hidden=!!profile.historical;
+ if(profile.historical?.pageUrl)$('choose-booking').textContent='Book dates with this page';
  $('vendor-page').hidden=!profile.vendor?.pageUrl;
  $('page-unavailable').hidden=!profile.vendor||!!profile.vendor.pageUrl;
  const view=vendorView(profile);
@@ -250,7 +262,7 @@ function renderProfile(newVendor=false){
  $('annual-choice').hidden=!profile.offers||Object.values(profile.offers).some(o=>o.closed||o.soldOut)||profile.existing.annual||profile.existing.dates.length>0;
  $('internal-test').hidden=!internal;
  reviewChanged();
- notice(profileNotice(profile));
+ notice(profile.historical?.name&&!profile.vendor?'Please confirm your business details and fill in any missing information.':profileNotice(profile));
  chooseOption(option);
  updateReview();
  $('email-form').hidden=true;$('code-form').hidden=true;form.hidden=false;
@@ -287,7 +299,7 @@ function setIntent(intent){
  form.elements.pageOnly.checked=page;describeOption();
  form.elements.review.value=page?'edit':profile.vendor?'good':'new';
  $('purchase-controls').hidden=page||profile.existing.annual;
- $('edit-profile').hidden=page||!profile.vendor;
+ $('edit-profile').hidden=page||!profile.vendor||!!profile.historical;
  $('edit-profile').setAttribute('aria-expanded',String(page));$('edit-profile').textContent='Add page changes to this booking';
  $('choose-page').setAttribute('aria-pressed',String(page));$('choose-booking').setAttribute('aria-pressed',String(!page));
  reviewChanged();updateReview();
@@ -315,7 +327,7 @@ async function showPreview(pageUrl){
  }
  if(matchMedia('(max-width:800px)').matches)panel.scrollIntoView({behavior:'auto',block:'start'});
 };
-form.onsubmit=event=>{event.preventDefault();if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));if(!profile.vendor)selection.participated="no";selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
+form.onsubmit=event=>{event.preventDefault();if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));if(!profile.vendor||profile.historical)selection.participated="no";selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
 $('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;};
 async function preparePayment(){
  $('pay').dataset.locked='true';$('pay').disabled=true;
