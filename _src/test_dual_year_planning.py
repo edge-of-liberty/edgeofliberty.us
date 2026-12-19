@@ -186,12 +186,9 @@ class RenderingTests(unittest.TestCase):
 class BookingInfoTests(unittest.TestCase):
     def test_exact_information_and_no_ordering_controls(self):
         text=(ROOT/'book/index.html').read_text()
-        for phrase in ['<h1>Book a Craft Fair</h1>', '2027 Season Pass — Early-Bird Special!',
-                       'all 13 Edge of Liberty craft fairs', '$200 when you purchase by December 31, 2026',
-                       '$50 off', '$250 price beginning January 1, 2027',
-                       'Individual craft fair dates will be available to book beginning April 1, 2027.']:
+        for phrase in ['2027 Vendor Spaces','Season Pass — All 13 Fairs: $250','Get 3 events FREE!','Individual Fair: $25 when booked in advance']:
             self.assertIn(phrase,text)
-        for forbidden in ['<form', '<input', 'paypal', 'checkout', '<script', 'online season pass sales begin in january', 'available in person']:
+        for forbidden in ['early-bird','december 31','january 1','<form', '<input', 'paypal', 'checkout', '<script', 'online season pass sales begin in january', 'available in person']:
             self.assertNotIn(forbidden,text.lower())
         self.assertIn('layout: default',text)
         url='https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space/v/27SEASON'
