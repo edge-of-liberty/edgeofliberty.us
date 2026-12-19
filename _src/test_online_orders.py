@@ -209,7 +209,9 @@ class HistoryTests(unittest.TestCase):
             order['historyVersion']=1
             api=factory.return_value.client.spreadsheets.return_value
             data=[['Event ID'],[order['id']+'/Approved']]
-            api.values.return_value.batchGetByDataFilter.return_value.execute.return_value={'valueRanges':[{'valueRange':{'values':data}}]}
+            after=data+[[order['id']+'/'+event] for event in ['Published','Publication email accepted']]
+            api.values.return_value.batchGetByDataFilter.return_value.execute.side_effect=[
+                {'valueRanges':[{'valueRange':{'values':rows}}]} for rows in (data,after)]
             orders.append_history(order,review,['Approved','Published','Publication email accepted'],lambda:None)
             request=api.batchUpdate.call_args.kwargs['body']['requests'][0]['appendCells']
             self.assertEqual(request['sheetId'],1970271219)
@@ -254,3 +256,34 @@ class HistoryTests(unittest.TestCase):
             with patch.object(orders,'bridge',return_value=[{'order':order,'review':review}]) as bridge:
                 with self.assertRaisesRegex(RuntimeError,'uncertain'):orders.finish_publication()
                 bridge.assert_called_once_with('list')
+
+    def test_pages_completion_and_retry_reconcile_after_accepted_email(self):
+        order,_=fixture();order['historyVersion']=1
+        review={'state':'awaiting_publication','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/','version':2}
+        rows=[['Event ID'],[order['id']+'/Approved']]
+        sends=[]
+        def bridge(action,**kwargs):
+            if action=='list':return [{'order':order,'review':copy.deepcopy(review)}]
+            if action=='save':
+                review.update(kwargs['value']);review['version']+=1
+            else:
+                self.assertEqual((action,kwargs['kind']),('send','publication'))
+                self.assertEqual(review['state'],'published')
+                sends.append(action)
+                review['notices']={'publication':{'state':'accepted','messageId':'mock'}}
+            return copy.deepcopy(review)
+        with patch.object(orders,'bridge',side_effect=bridge),patch.object(orders,'Planning') as factory,patch('order_lock.sheets_order_lock'),patch.object(orders,'marker_is_live',return_value=True):
+            api=factory.return_value.client.spreadsheets.return_value
+            api.values.return_value.batchGetByDataFilter.return_value.execute.return_value={'valueRanges':[{'valueRange':{'values':rows}}]}
+            def append(**kwargs):
+                for row in kwargs['body']['requests'][0]['appendCells']['rows']:
+                    key=row['values'][0]['userEnteredValue']['stringValue']
+                    if key.endswith('email accepted') and api.batchUpdate.call_count==2:continue
+                    rows.append([key])
+                return MagicMock()
+            api.batchUpdate.side_effect=append
+            with self.assertRaisesRegex(RuntimeError,'write not verified'):orders.finish_publication()
+            orders.finish_publication()
+            orders.finish_publication()
+            self.assertEqual(sends,['send'])
+            self.assertEqual([row[0].split('/')[-1] for row in rows[1:]],['Approved','Published','Publication email accepted'])

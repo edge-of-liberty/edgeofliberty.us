@@ -47,10 +47,15 @@ def record_history(order,review):
 def append_history(order,review,events,check):
     p=Planning();api=p.client.spreadsheets()
     sheet=1970271219
-    ranges=api.values().batchGetByDataFilter(spreadsheetId=p.book,body={'dataFilters':[{'gridRange':{'sheetId':sheet,'endColumnIndex':1}}]}).execute(num_retries=0)
-    rows=ranges['valueRanges'][0]['valueRange']['values']
-    if rows[0]!=['Event ID']:raise RuntimeError('Incorrect submission history tab')
-    seen={r[0] for r in rows if r}
+    def event_ids():
+        ranges=api.values().batchGetByDataFilter(spreadsheetId=p.book,body={'dataFilters':[{'gridRange':{'sheetId':sheet,'endColumnIndex':1}}]}).execute(num_retries=0)
+        rows=ranges['valueRanges'][0]['valueRange']['values']
+        if rows[0]!=['Event ID']:raise RuntimeError('Incorrect submission history tab')
+        return [r[0] for r in rows[1:] if r]
+    expected={order['id']+'/'+event for event in events}
+    seen=event_ids()
+    if any(seen.count(key)>1 for key in expected):
+        raise RuntimeError('Duplicate submission history events for '+order['id']+'. Review before continuing.')
     from datetime import timezone
     pending=[]
     for event in events:
@@ -60,8 +65,12 @@ def append_history(order,review,events,check):
                 ', '.join(order['quote']['dates']),str(order['quote']['amountMinor']/100),review.get('pageUrl','') if event!='Approved' else '',
                 'vendor' if event.startswith('Publication email') else '']
         pending.append({'values':[{'userEnteredValue':{'stringValue':v}} for v in values]})
-    if pending:check()
-    if pending:api.batchUpdate(spreadsheetId=p.book,body={'requests':[{'appendCells':{'sheetId':sheet,'rows':pending,'fields':'userEnteredValue'}}]}).execute(num_retries=0)
+    if not pending:return
+    check()
+    api.batchUpdate(spreadsheetId=p.book,body={'requests':[{'appendCells':{'sheetId':sheet,'rows':pending,'fields':'userEnteredValue'}}]}).execute(num_retries=0)
+    recorded=event_ids()
+    if any(recorded.count(key)!=1 for key in expected):
+        raise RuntimeError('Submission history write not verified for '+order['id']+'. Retry publication reconciliation without resending.')
 
 def col(index):
     result=''
