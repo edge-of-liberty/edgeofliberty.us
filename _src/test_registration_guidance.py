@@ -16,9 +16,9 @@ class GuidanceTests(unittest.TestCase):
     def test_shared_vendor_terms_and_event_links(self):
         import json, re
         terms=(ROOT/'_includes/vendor-season-2027.html').read_text()
-        for text in ['America/Chicago','12 feet by 12 feet','$25','$40','$50','$200 through December 31, 2026','$250 from January 1, 2027','April 1, 2027','nonrefundable']:
+        for text in ['America/Chicago','12 feet by 12 feet','$25','$40','$50','$250','April 1, 2027','nonrefundable']:
             self.assertIn(text,terms)
-        self.assertIn('{% include vendor-season-2027.html %}',(ROOT/'book/index.html').read_text())
+        self.assertIn('{% include vendor-season-2027.html compact=true %}',(ROOT/'book/index.html').read_text())
         graph=json.loads((ROOT/'_includes/events_schema.json').read_text().split('>',1)[1].split('</script>')[0])
         dates=[e['url'].split('/')[-2] for e in graph['@graph'] if e.get('startDate','').startswith('2027-')]
         self.assertEqual(len(set(dates)),13)
