@@ -82,7 +82,7 @@ const save=(pending=false)=>{
  if(href)history.replaceState(null,'',href);
  else if(registration&&location.search.includes('registration='))history.replaceState(null,'',optionsUrl);
 };
-const messages={vendor_identity_requires_review:'Contact the organizer to verify your registration before booking.',vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'We couldn’t load the current registration details. Please try again shortly.',history_unavailable:'We can’t record your registration right now. Please try again later.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'Registration is restricted to invited email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. We will check the existing payment automatically.',test_not_authorized:'Authorization was not accepted.'};
+const messages={vendor_identity_requires_review:'Contact the organizer to verify your registration before booking.',vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'We couldn’t load the current registration details. Please try again shortly.',history_unavailable:'We can’t record your registration right now. Please try again later.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This name may match an existing business. Please contact craft-fairs@edgeofliberty.us for help before booking.',test_recipient_not_allowed:'Registration is restricted to invited email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. We will check the existing payment automatically.',test_not_authorized:'Authorization was not accepted.'};
 async function call(path,method='GET',data){
  let response,result;
  try{
@@ -150,15 +150,87 @@ $('code-form').onsubmit=event=>{
   }finally{verifying=false;}
  });
 };
-$('prior-yes').onclick=()=>{$('prior-help').hidden=false;$('prior-no').hidden=true;};
-$('prior-no').onclick=()=>{$('participation').hidden=true;renderProfile(true);};
+let previousChallenge,previousProfile,lookupVersion=0;
+const lookupResult=$('lookup-result');
+function resetLookup(){
+ lookupVersion++;
+ previousChallenge=previousProfile=null;
+ $('previous-proof').hidden=$('continue-existing').hidden=$('page-preview').hidden=true;
+ $('previous-code').value=lookupResult.textContent='';
+}
+$('find-page').oninput=resetLookup;
+$('create-vendor-page').onclick=()=>{
+ resetLookup();
+ $('participation').hidden=true;
+ renderProfile(true);
+};
+function showMatch(match,verified){
+ if(!match.found){
+  lookupResult.textContent=match.ambiguous?'More than one page matches. Please contact the organizer.':'No matching page found. Check your details, try another search or start a new vendor page.';
+  return;
+ }
+ previousProfile=match.canContinue&&verified?.vendor?verified:null;
+ $('continue-existing').hidden=!previousProfile;
+ lookupResult.textContent=match.name+(previousProfile?' — Continue with your previous email to manage this page.':' — To use this page, contact the organizer to verify ownership and connect your email.');
+ showPreview(match.pageUrl);
+}
+function search(actionFn){
+ const version=lookupVersion;
+ action(async()=>{
+  try{await actionFn(version);}
+  catch(error){
+   if(version===lookupVersion)lookupResult.textContent=error.name==='Error'?error.message:'Please try again or contact the organizer.';
+  }
+ });
+}
+$('find-page').onsubmit=event=>{
+ event.preventDefault();resetLookup();
+ const previousEmail=$('previous-email').value.trim().toLowerCase(),pageUrl=$('previous-url').value.trim();
+ if(!previousEmail&&!pageUrl){lookupResult.textContent='Enter a previous email address or vendor-page URL.';return;}
+ search(async version=>{
+  if(previousEmail&&previousEmail!==profile.confirmedEmail){
+   const result=await call('challenge','POST',{email:previousEmail,website:''});
+   if(version!==lookupVersion)return;
+   previousChallenge={challenge:result.challenge,previousEmail,pageUrl};
+   lookupResult.textContent='Check your previous inbox for a code. We verify your address before showing any matches.';
+   $('previous-proof').hidden=false;$('previous-code').focus();return;
+  }
+  const match=await call('lookup','POST',{previousEmail,pageUrl});
+  if(version===lookupVersion)showMatch(match);
+ });
+};
+$('previous-proof').onsubmit=event=>{
+ event.preventDefault();
+ if(!previousChallenge)return;
+ const {challenge,previousEmail,pageUrl}=previousChallenge;
+ search(async version=>{
+  const verified=await call('verify','POST',{challenge,code:$('previous-code').value});
+  if(version!==lookupVersion)return;
+  const match=await call('lookup','POST',{previousEmail,pageUrl,proofToken:verified.token});
+  if(version!==lookupVersion)return;
+  $('previous-proof').hidden=true;$('previous-code').value='';
+  showMatch(match,verified);
+ });
+};
+$('continue-existing').onclick=()=>{
+ if(!previousProfile)return;
+ profile=previousProfile;token=profile.token;registration='';
+ resetLookup();$('participation').hidden=true;
+ try{save();}catch{/* Session remains usable in memory. */}
+ renderProfile();
+};
 function renderProfile(newVendor=false){
  if(saved.token===token)offerRecovery(saved.pending??profile.pending);
  $('registration-intro').hidden=true;
  if(profile.ambiguous){$('code-form').hidden=true;notice(profile.message);$('notice').scrollIntoView();return;}
  if(!profile.vendor&&!newVendor){
   $('email-form').hidden=true;$('code-form').hidden=true;$('participation').hidden=false;
-  focusWelcome($('prior-question'));return;
+  focusWelcome($('prior-question'));
+  const version=lookupVersion;
+  call('lookup','POST',{previousEmail:profile.confirmedEmail}).then(match=>{
+   if(version===lookupVersion&&match.found)showMatch(match);
+  }).catch(()=>{if(version===lookupVersion)lookupResult.textContent='We couldn’t check earlier pages automatically. Try Find My Page.';});
+  return;
  }
  $('welcome').textContent=profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
  for(const [field,value] of Object.entries(profileValues(profile)))form.elements[field].value=value;
@@ -222,16 +294,18 @@ function setIntent(intent){
 }
 $('choose-page').onclick=()=>setIntent('page');$('choose-booking').onclick=()=>setIntent('booking');
 $('edit-profile').onclick=()=>{const editing=form.elements.review.value!=='edit';form.elements.review.value=editing?'edit':'good';$('edit-profile').setAttribute('aria-expanded',String(editing));$('edit-profile').textContent=editing?'Keep existing information':'Add page changes to this booking';reviewChanged();updateReview();};
-$('close-preview').onclick=()=>{$('page-preview').hidden=true;$('vendor-page').setAttribute('aria-expanded','false');$('vendor-page').focus();};
-$('vendor-page').onclick=async()=>{
+$('close-preview').onclick=()=>{$('page-preview').hidden=true;$('vendor-page').setAttribute('aria-expanded','false');($('participation').hidden?$('vendor-page'):$('previous-email')).focus();};
+$('vendor-page').onclick=()=>showPreview(profile.vendor?.pageUrl);
+async function showPreview(pageUrl){
  const panel=$('page-preview'),frame=$('vendor-frame'),status=$('preview-status');panel.hidden=false;$('vendor-page').setAttribute('aria-expanded','true');
- const path=previewPath(profile.vendor?.pageUrl);
+ const path=previewPath(pageUrl);
  if(!path){status.textContent='Your page is not available to preview. You can still update your information.';return;}
  $('full-page').href=path;
  if(frame.getAttribute('src')!==path){
   frame.hidden=true;status.textContent='Loading your published page…';
   try{
    const response=await fetch(path,{method:'HEAD',signal:AbortSignal.timeout(8000)});
+   if(panel.hidden||$('full-page').getAttribute('href')!==path)return;
    if(!response.ok)throw Error('Page unavailable');
    const timer=setTimeout(()=>{status.textContent='Preview is taking too long. Open the full page above; your information stays here.';},10000);
    frame.onload=()=>{clearTimeout(timer);status.textContent='Published page — your edits appear after organizer review.';frame.hidden=false;};
