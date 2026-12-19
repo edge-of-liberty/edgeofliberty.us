@@ -87,7 +87,7 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(calls[-1][-1], 'push')
 
     def test_other_repository_attempted_after_failed_push(self):
-        with patch.object(sys, 'argv', ['site_build.py', 'all']), patch.object(build, 'check_destination'), patch.object(build, 'build_eol'), patch.object(build, 'build_standalone'), patch.object(build, 'publish', side_effect=[subprocess.CalledProcessError(1, 'git push'), None]) as publish:
+        with patch.object(sys, 'argv', ['site_build.py', 'all']), patch.object(build,'deploy_backend'), patch.object(build,'verify_pages'), patch.object(build,'process_online_orders'), patch.object(build, 'check_destination'), patch.object(build, 'build_eol'), patch.object(build, 'build_standalone'), patch.object(build, 'publish', side_effect=[subprocess.CalledProcessError(1, 'git push'), None]) as publish:
             with self.assertRaises(SystemExit):
                 build.main()
         self.assertEqual([c.args[1] for c in publish.call_args_list], ['eol', 'chh'])

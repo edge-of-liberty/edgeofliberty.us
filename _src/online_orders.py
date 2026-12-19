@@ -173,7 +173,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
                 if previous[key]==after:continue
                 if (before or '') not in (previous[key],after):raise RuntimeError('Page text changed since submission; review before applying')
             if before!=after:files.append({'filename':filename,'before':before,'after':after})
-    return dict(schemaVersion=2,row=row_index+10,orderEmail=customer['email'],emailColumn=idx['order email'],new=new,oldSlug=old_slug,slug=new_slug,businessName=proposed,updates=updates,files=files)
+    return dict(schemaVersion=2,creationId=order['id'] if new else None,row=row_index+10,orderEmail=customer['email'],emailColumn=idx['order email'],new=new,oldSlug=old_slug,slug=new_slug,businessName=proposed,updates=updates,files=files)
 
 def protect_profile_plan(plan,headers,row,raw):
     """Resume old approvals by excluding formula-owned fields, not disabling guards."""
@@ -232,6 +232,17 @@ class Planning:
         if any(str(cell(existing,u['column'])).startswith('=') and cell(existing,u['column'])!=u['after'] for u in plan['updates']):raise RuntimeError('Profile update would overwrite a Planning formula; no write attempted')
         requests=[]
         if plan['new'] and not existing:
+            # A crashed approval can have written a row that was subsequently removed.
+            # The receipt is in the same atomic request as the initial row.
+            if not plan.get('creationId'):
+                raise RuntimeError('Unreceipted legacy creation; review before restoring a missing vendor')
+            receipt={'metadataKey':'eol.vendorCreation','metadataValue':hashlib.sha256(plan['creationId'].encode()).hexdigest()[:32]}
+            lookup={**receipt,'metadataLocation':{'sheetId':SID},'locationMatchingStrategy':'EXACT_LOCATION'}
+            prior=self.client.spreadsheets().developerMetadata().search(spreadsheetId=self.book,
+                body={'dataFilters':[{'developerMetadataLookup':lookup}]}).execute(num_retries=0)
+            if prior.get('matchedDeveloperMetadata'):
+                raise RuntimeError('Previously created Planning row removed; no vendor restored')
+            requests.append({'createDeveloperMetadata':{'developerMetadata':{**receipt,'location':{'sheetId':SID},'visibility':'DOCUMENT'}}})
             props=self.client.spreadsheets().get(spreadsheetId=self.book,fields='sheets(properties)').execute(num_retries=0)['sheets']
             prop=next(x['properties'] for x in props if x['properties']['sheetId']==SID)
             if row>prop['gridProperties']['rowCount']:requests.append({'appendDimension':{'sheetId':SID,'dimension':'ROWS','length':row-prop['gridProperties']['rowCount']}})
@@ -261,7 +272,8 @@ def apply_files(plan,root=ROOT):
             temp=path.with_suffix('.tmp');temp.write_text(item['after']);temp.replace(path)
 
 def review_orders(dry_run=False,interactive=False):
-    if not dry_run:finish_publication()
+    # Publication and notices run only after the Pages and snapshot checks.
+    print('[ORDERS] Checking captured orders and pending profile submissions',flush=True)
     pending=bridge('list');planning=None
     for item in pending:
         order=item['order'];review=item['review'] or {}
@@ -349,13 +361,14 @@ def publication_requested(snapshot_version):
         review=item['review']
         if review and review.get('state')=='applied' and review.get('marker'):
             review.update(state='awaiting_publication',snapshotVersion=snapshot_version);save(item['order'],review)
-    finish_publication()
+    return finish_publication()
 
 def marker_is_live(review):
     response=subprocess.run(['curl','--max-time','15','-fsS',review['pageUrl']],capture_output=True,text=True)
     return response.returncode==0 and '<!-- eol-approved:'+review['marker']+' -->' in response.stdout
 
 def finish_publication():
+    pending=False
     for item in bridge('list'):
         review=item['review'];order=item['order']
         if not review:continue
@@ -363,6 +376,7 @@ def finish_publication():
         if awaiting:
             if not marker_is_live(review):
                 record_history(order,review)
+                pending=True
                 print('Page publication pending; final email retained for the next normal run.');continue
             # For pre-upgrade in-flight reviews only record transitions from here on.
             review.setdefault('historyFrom','Published')
@@ -376,6 +390,7 @@ def finish_publication():
                 # An interrupted run may have marked publication before sending.
                 if not review.get('marker'):raise RuntimeError('Missing publication marker; email withheld')
                 if not marker_is_live(review):
+                    pending=True
                     print('Publication marker unavailable; final email retained.')
                     continue
             if order.get('historyVersion')==1 and not review.get('historyFrom'):
@@ -390,6 +405,7 @@ def finish_publication():
         if notice.get('state')!='accepted' or not notice.get('messageId'):
             raise RuntimeError('Publication email outcome uncertain for '+order['id']+'. Check SES before any resend. No automatic resend.')
 
+    return not pending
 
 def main():
     import argparse
@@ -403,7 +419,9 @@ def main():
     if args.stage_publication:return stage_publication()
     if args.publication_requested is not None:
         if not re.fullmatch('[0-9a-f]{64}',args.publication_requested):parser.error('Invalid snapshot version')
-        return publication_requested(args.publication_requested)
+        if not publication_requested(args.publication_requested):
+            raise RuntimeError('Live vendor marker pending. Email withheld; retry normal publication.')
+        return
     review_orders(args.dry_run,interactive=args.interactive)
 
 if __name__=='__main__':

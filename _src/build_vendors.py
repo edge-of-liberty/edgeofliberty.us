@@ -2,6 +2,8 @@
 from datetime import datetime
 import html
 import json
+import re
+from pathlib import Path
 import os
 import sys
 from vendor_links import DOMAINS, vendor_link
@@ -240,7 +242,9 @@ for v in regular_vendors:
     meta_desc = build_meta_description(short_desc or file_text, short_desc, name)
     img_alt = clean_truncate(f"{name} – {short_desc}", 110) if short_desc else name
 
-    with open(os.path.join(outdir, "index.html"), "w", encoding="utf-8") as f:
+    page = Path(outdir) / 'index.html'
+    previous = page.read_text(encoding='utf-8') if page.is_file() else ''
+    with open(page, "w", encoding="utf-8") as f:
         f.write("---\n")
         f.write("layout: default\n")
         f.write(f"title: {yaml_quote(page_title)}\n")
@@ -354,6 +358,10 @@ for v in regular_vendors:
 
         f.write("</section>\n")
 
+    # An unchanged rebuild must not deploy solely to strip publication proofs.
+    suffix = re.search(r'(?:\n<!-- eol-approved:[a-f0-9]{64} -->\n)+\Z', previous)
+    if suffix and previous[:suffix.start()] == page.read_text(encoding='utf-8'):
+        page.write_text(previous, encoding='utf-8')
     count += 1
 
 print(f"Generated {count} vendor pages", file=sys.stderr)

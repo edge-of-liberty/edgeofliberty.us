@@ -19,7 +19,12 @@ class VendorSectionsTests(unittest.TestCase):
             subprocess.run([sys.executable,str(GENERATOR),str(root),str(data)],check=True,capture_output=True,text=True)
             for name,text in sources.items():
                 if text is not None:self.assertEqual((vendor/name).read_text(),text)
-            return (vendor/'index.html').read_text()
+            original=(vendor/'index.html').read_text()
+            marked=original+'\n<!-- eol-approved:'+'a'*64+' -->\n'
+            (vendor/'index.html').write_text(marked)
+            subprocess.run([sys.executable,str(GENERATOR),str(root),str(data)],check=True,capture_output=True,text=True)
+            self.assertEqual((vendor/'index.html').read_text(),marked)
+            return original
     def test_both_populated_in_editor_order_even_when_description_matches_summary(self):
         html=self.render('About text','Products text\n- Handmade items')
         self.assertLess(html.index('<h3>About the vendor</h3>'),html.index('<h3>Products and services</h3>'))

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Repository-aware build and publishing behind ./_src/build.sh."""
 import argparse
+import hashlib
+import time
+import urllib.request
 from contextlib import contextmanager
 from datetime import date, datetime
 import json
@@ -120,12 +123,19 @@ def build_component(name, as_of, planning_csv=None, year=None):
     run(sys.executable, SRC / f'build_{name}.py', ROOT, ROOT / '_data/build.json')
 
 
+def source_digest(snapshot):
+    # Compare private, validated inputs without persisting or logging any rows.
+    return tuple(hashlib.sha256(path.read_bytes()).digest() for path in
+                 (snapshot,snapshot.with_name('booking-planning-2027.csv'),snapshot.with_name('orders.sha256')))
+
+
 def build_eol(as_of):
     build_legacy_links(ROOT)
     with planning_snapshot() as (snapshot, year):
         for name in ('vendors', 'dates', 'home', 'chh', 'permits'):
             build_component(name, as_of, snapshot, year)
         prepare_booking_snapshot(snapshot.with_name('booking-planning-2027.csv'))
+        source=source_digest(snapshot)
     from vendor_identity import redirects
     redirects(ROOT)
     run_online_orders('--stage-publication')
@@ -136,6 +146,7 @@ def build_eol(as_of):
                  if not p.parent.name.startswith(('_', '.')))
     urls = [SETTINGS['eol']['url'] + '/' + p.removesuffix('index.html') for p in paths]
     write_sitemap(ROOT / 'sitemap.xml', urls, jekyll=True)
+    return source
 
 
 def check_destination(destination):
@@ -302,6 +313,47 @@ def publish_paths(repo, target):
     return sorted(n for n in candidates if eol_allowed(n, known, generated))
 
 
+def deploy_backend():
+    # The remote website-only job already checks out main and has no Lambda
+    # permissions. Only the local operator has a backend working tree to push.
+    if os.getenv('GITHUB_ACTIONS')=='true':
+        print('[CODE] Remote website-only job; no local backend commits')
+        return
+    repo=booking_repo()
+    print('[CODE] Checking committed backend and serving revision',flush=True)
+    run(sys.executable,repo/'tools/actions/booking_revision.py',cwd=repo)
+
+
+def pages_status(site,sha):
+    if os.getenv('GITHUB_ACTIONS')=='true':
+        # Public run metadata avoids granting the website publisher Pages admin.
+        url=f'https://api.github.com/repos/edge-of-liberty/{site}/actions/runs?head_sha={sha}'
+        with urllib.request.urlopen(url,timeout=20) as response:
+            runs=json.load(response)['workflow_runs']
+        for item in runs:
+            if item['path']=='dynamic/pages/pages-build-deployment' and item['head_sha']==sha:
+                if item['status']!='completed':return 'pending'
+                return 'built' if item['conclusion']=='success' else 'errored'
+        return 'pending'
+    latest=json.loads(subprocess.check_output(['gh','api',f'repos/edge-of-liberty/{site}/pages/builds/latest'],text=True,timeout=30))
+    return latest['status'] if latest['commit']==sha else 'pending'
+
+
+def verify_pages(repo,target):
+    sha=git(repo,'rev-parse','HEAD').strip()
+    site={'eol':'edgeofliberty.us','chh':'createhappinesshouse.com'}[target]
+    print(f'[PAGES] Waiting for {site} {sha[:12]}',flush=True)
+    deadline=time.monotonic()+900
+    while True:
+        status=pages_status(site,sha)
+        if status=='built':
+            print(f'[PAGES] {site} published {sha[:12]}')
+            return
+        if status in ('errored','failed','cancelled') or time.monotonic()>=deadline:
+            raise RuntimeError(f'{site} {sha[:12]} publication not verified ({status}); rerun after resolving Pages')
+        time.sleep(20)
+
+
 def publish(repo, target):
     paths = publish_paths(repo, target)
     # Explicit pathspecs protect unrelated pre-staged work as well as untracked files.
@@ -315,7 +367,7 @@ def publish(repo, target):
         print(f'[OK] {target}: no website changes to commit')
     # Always retry pending commits; an unchanged tree is not an error.
     run('git', '-C', repo, 'push')
-    print(f'[OK] {target}: push complete')
+    print(f'[PAGES] {target}: push complete')
 
 
 def booking_repo():
@@ -331,15 +383,20 @@ def prepare_booking_snapshot(csv_path):
     print('[OK] Private booking snapshot generated outside the website and Git')
 
 
-def publish_booking_snapshot():
+def publish_booking_snapshot(source=None):
+    if source is not None:
+        with planning_snapshot() as (latest,_):
+            if source_digest(latest)!=source:
+                raise RuntimeError("Planning or Orders changed during publication; rerun with current Sheets data")
     repo=booking_repo()
     receipt=run(sys.executable,repo/'tools/eol_vendors/publish.py',
         '--snapshot',repo/'services/booking/private/eol-vendors.json',
         '--website-commit',git(ROOT,'rev-parse','HEAD').strip(),cwd=repo,capture=True)
     result=json.loads(receipt.stdout)
-    print(f"[OK] Booking snapshot published and read-back verified: {result['version'][:12]} ({result['vendors']} vendors); no Lambda redeployment")
+    print(f"[DATA] Booking snapshot {'unchanged' if result.get('unchanged') else 'published'} and read-back verified: {result['version'][:12]} ({result['vendors']} vendors); no Lambda redeployment")
     try:
         run_online_orders('--publication-requested',result['version'])
+        print('[NOTICES] Publication history and eligible notification receipts checked')
     except (subprocess.CalledProcessError,OSError,RuntimeError) as exc:
         raise PublicationError('Snapshot verified. Publication follow-up interrupted. Check saved status before retrying.') from exc
 
@@ -381,9 +438,10 @@ def main():
     if args.command in {'all', 'build-only', 'chh-site', 'chh-build'}:
         check_destination(destination)
     if args.command in {'all','eol'}:
-        process_online_orders()  # Failure prevents build, push and publication.
+        deploy_backend()
+        process_online_orders()  # Standalone builds still process unhandled approvals.
     if args.command in {'all', 'build-only', 'eol'}:
-        build_eol(as_of)
+        source=build_eol(as_of)
         targets.append((ROOT, 'eol'))
     if args.command in {'all', 'build-only', 'chh-site', 'chh-build'}:
         build_standalone(destination, as_of)
@@ -392,22 +450,29 @@ def main():
         print('[OK] Build only: no staging, commits, or pushes')
         return
     failed = []
-    for repo, target in targets:
+    pushed = []
+    for repo,target in targets:
         try:
-            publish(repo, target)
-            if target == 'eol':
-                print('[OK] Website push succeeded; GitHub Pages publication requested (not polled)')
-                try:
-                    publish_booking_snapshot()
-                except PublicationError as exc:
-                    failed.append('publication follow-up')
-                    print('[ERROR]',exc,file=sys.stderr)
-                except (subprocess.CalledProcessError,ValueError,OSError,RuntimeError) as exc:
-                    failed.append('booking snapshot')
-                    print('[ERROR] Website pushed, but booking snapshot publication FAILED. Run the normal build again after resolving AWS login/permissions. '+str(exc),file=sys.stderr)
-        except (subprocess.CalledProcessError, ValueError, OSError) as exc:
+            publish(repo,target)
+            pushed.append((repo,target))
+        except (subprocess.SubprocessError,OSError,ValueError,RuntimeError) as exc:
             failed.append(target)
-            print(f'[ERROR] {target}: {exc}', file=sys.stderr)
+            print(f'[PAGES] {target} push failed: {exc}',file=sys.stderr)
+    for repo,target in pushed:
+        try:
+            verify_pages(repo,target)
+        except (subprocess.SubprocessError,OSError,ValueError,RuntimeError) as exc:
+            failed.append(target)
+            print(f'[PAGES] {target} verification failed: {exc}',file=sys.stderr)
+    if not failed and args.command in ('all','eol'):
+        try:
+            publish_booking_snapshot(source)
+        except PublicationError as exc:
+            failed.append('publication follow-up')
+            print('[NOTICES]',exc,file=sys.stderr)
+        except (subprocess.SubprocessError,ValueError,OSError,RuntimeError) as exc:
+            failed.append('booking snapshot')
+            print('[DATA] Booking snapshot failed:',exc,file=sys.stderr)
     if failed:
         raise SystemExit('Publication failed for: ' + ', '.join(failed))
     if args.command == 'all':
@@ -415,4 +480,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:main()
+    except (RuntimeError,subprocess.SubprocessError,OSError) as exc:
+        raise SystemExit(f'Build stopped: {exc}') from exc

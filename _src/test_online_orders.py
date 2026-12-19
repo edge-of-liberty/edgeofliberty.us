@@ -323,6 +323,18 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual([row[0].split('/')[-1] for row in rows[1:]],['Approved','Published','Publication email accepted'])
 
 class DeletedHistoryTests(unittest.TestCase):
+    def test_removed_planning_row_cannot_be_recreated_by_approval_retry(self):
+        order,_=fixture();order.update(participated='no',returning=False,review='new')
+        with tempfile.TemporaryDirectory() as root:
+            plan=orders.make_plan(order,HEADERS,[],[],root)
+        planning=orders.Planning.__new__(orders.Planning)
+        planning.client=MagicMock();planning.book='test';planning.read=lambda mode:[HEADERS]
+        api=planning.client.spreadsheets.return_value
+        api.developerMetadata.return_value.search.return_value.execute.return_value={'matchedDeveloperMetadata':[{}]}
+        with self.assertRaisesRegex(RuntimeError,'no vendor restored'):planning.apply(plan)
+        api.batchUpdate.assert_not_called()
+
+
     def setUp(self):
         self.order,_=fixture()
         self.order.update(historyVersion=1,id='c4b5c702cfd3fbfbfe83bd63541e910f26d2985af16eb617')

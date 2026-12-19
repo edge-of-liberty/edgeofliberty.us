@@ -1,5 +1,6 @@
 """Atomic, order-level Gmail import into DOWNLOAD orders; no website operations."""
 import collections
+import hashlib
 from decimal import Decimal
 import re
 from datetime import date, datetime, timedelta
@@ -209,18 +210,31 @@ def process(dry_run=False, report=None):
     primary=prepare(gmail,existing-incomplete,stats=stats,query=query)
     payments=paypal.fetch(gmail,query.replace(QUERY,'subject:"Notification of payment received"'))
     relevant=set(stats.get('order_ids',[]))|set(payments)
+    # The lookback sees the same messages even if an organizer removed the order.
+    # A sheet-level receipt survives deletion and is committed with the row.
+    def receipt(oid):return hashlib.sha256(oid.encode()).hexdigest()[:32]
+    lookup={'metadataKey':'eol.mailOrder','metadataLocation':{'sheetId':prop['sheetId']},'locationMatchingStrategy':'EXACT_LOCATION'}
+    saved=sheets.spreadsheets().developerMetadata().search(spreadsheetId=book,body={'dataFilters':[{'developerMetadataLookup':lookup}]}).execute(num_retries=0)
+    recorded={m['developerMetadata']['metadataValue'] for m in saved.get('matchedDeveloperMetadata',[])}
+    removed={oid for oid in relevant-existing if receipt(oid) in recorded}
+    if removed:print(f'[ORDERS] Preserving {len(removed)} deleted orders')
+    primary=[r for r in primary if r[0] not in removed]
+    payments={oid:p for oid,p in payments.items() if oid not in removed}
     planned,updates,new,warnings=merged_plan(before,primary,payments)
     last=max((i for i,r in enumerate(before,1) if any(r[2:])),default=1)
     new_ids=list(dict.fromkeys(planned[i][2] for i in new))
     if dry_run:
         print(f'Would append {len(new)} rows and annotate {len({i for i,c in updates}-set(new))} existing rows')
         report({'status':'dry_run','orders':[],'warnings':warnings});return
-    if updates:
+    remember=[oid for oid in sorted(relevant.intersection(existing.union(new_ids))) if receipt(oid) not in recorded]
+    if updates or remember:
         if properties()!=prop or read(area)!=before:raise RuntimeError('Orders changed during preview; no write attempted')
         fields='sheets(data(startRow,startColumn,rowData(values(userEnteredValue,userEnteredFormat,note,dataValidation))))'
         def entered():return sheets.spreadsheets().get(spreadsheetId=book,ranges=[area],fields=fields).execute(num_retries=2)
         original=entered()
-        requests=[]
+        requests=[{'createDeveloperMetadata':{'developerMetadata':{
+            'metadataKey':'eol.mailOrder','metadataValue':receipt(oid),'visibility':'DOCUMENT',
+            'location':{'sheetId':prop['sheetId']}}}} for oid in remember]
         if last+len(new)>prop['gridProperties']['rowCount']:
             requests.append({'appendDimension':{'sheetId':prop['sheetId'],'dimension':'ROWS','length':last+len(new)-prop['gridProperties']['rowCount']}})
         if new:

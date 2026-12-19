@@ -24,6 +24,8 @@ class MemorySheets:
         self.rows=[header,old];self.calls=0;self.fail=False
         self.api=MagicMock()
         self.api.spreadsheets().get().execute.side_effect=self.get
+        self.receipts=[]
+        self.api.spreadsheets().developerMetadata().search().execute.return_value={'matchedDeveloperMetadata':self.receipts}
         self.api.spreadsheets().values().get().execute.side_effect=self.read
         self.api.spreadsheets().batchUpdate().execute.side_effect=self.write
     def get(self,**kw):
@@ -41,6 +43,7 @@ class MemorySheets:
         self.calls+=1
         args=self.api.spreadsheets().batchUpdate.call_args.kwargs
         for req in args['body']['requests']:
+            if 'createDeveloperMetadata' in req:self.receipts.append(req['createDeveloperMetadata'])
             if 'copyPaste' in req:
                 dest=req['copyPaste']['destination']
                 while len(self.rows)<dest['endRowIndex']:self.rows.append(['']*63)
@@ -59,6 +62,14 @@ class CombinedTests(unittest.TestCase):
         with patch('order_email_review.clients',return_value=(gmail,sheet.api)),patch('google_sheets.load_config',return_value={'spreadsheet_id':'test','orders_sheet_id':123}),patch.object(imp,'fetch_rows',return_value=([],primary)),patch.object(paypal,'fetch',return_value=payments),patch('builtins.print'):
             imp.process(dry,report=receipt.append)
         return receipt
+    def test_deleted_email_order_does_not_return_during_lookback(self):
+        sheet=MemorySheets()
+        self.run_import(sheet,[godaddy()],{})
+        sheet.rows.pop()
+        self.run_import(sheet,[godaddy()],{'R123':payment()})
+        self.assertEqual(len(sheet.rows),2)
+        self.assertEqual(sheet.calls,1)
+
     def test_godaddy_instructions_use_aw(self):
         s=MemorySheets()
         self.run_import(s,[godaddy()],{})

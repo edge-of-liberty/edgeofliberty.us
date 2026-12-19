@@ -197,6 +197,12 @@ def main():
             output = (args.output or LOCAL / 'website-planning.json').resolve()
             if not output.is_relative_to(LOCAL.resolve()):
                 raise SheetsError('Website snapshot must stay inside _local/google-sheets')
+            orders=service.spreadsheets().values().batchGetByDataFilter(spreadsheetId=config['spreadsheet_id'],
+                body={'dataFilters':[{'gridRange':{'sheetId':1345923496,'endColumnIndex':63}}],
+                      'valueRenderOption':'FORMATTED_VALUE'}).execute(num_retries=0)['valueRanges'][0]['valueRange']['values']
+            if orders[0][2]!='Order #' or orders[0][6]!='Payment Status':
+                raise SheetsError('Unexpected DOWNLOAD orders headers; stopped before publishing')
+            private_write(output.with_name('orders.sha256'),hashlib.sha256(json.dumps(orders).encode()).hexdigest())
             data = fetch_website(service, config, private_2027_output=output.with_name('booking-planning-2027.csv'))
             private_write(output, json.dumps(data, ensure_ascii=False))
             print(json.dumps({'path': str(output), 'year': 'dual'}))
