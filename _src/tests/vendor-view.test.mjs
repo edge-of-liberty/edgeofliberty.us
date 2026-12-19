@@ -108,3 +108,39 @@ test('verified profile focuses the welcome before showing booked dates without s
  focusWelcome({focus:options=>calls.push(options),scrollIntoView:options=>calls.push(options)});
  assert.deepEqual(calls,[{preventScroll:true},{block:'start',behavior:'instant'}]);
 });
+
+const {reviewRegistration,recoveryLink}=await load('vendor-view.js');
+test('plain booking visits retain identity without restoring an old transaction',()=>{
+ const id='a'.repeat(48),saved={token:'private',registration:id,option:'season'};
+ for(const query of ['', 'cancel=1','manage=1','registration=wrong','registration='+'b'.repeat(48),'registration='+id+'&registration='+id]){
+  assert.equal(reviewRegistration(saved,new URLSearchParams(query)),'');
+ }
+ assert.equal(saved.token,'private');
+ assert.equal(recoveryLink(saved,false),'');
+ const params=new URLSearchParams({registration:id});
+ assert.equal(reviewRegistration(saved,params),id);
+ assert.equal(reviewRegistration({...saved,token:''},params),'');
+});
+test('unfinished checkout has an explicit recovery path scoped to the original session',()=>{
+ const saved={token:'private',registration:'b'.repeat(48),pending:true};
+ for(const internal of [true,false]){
+  const link=recoveryLink(saved,internal);
+  assert.ok(!link.includes(saved.token));
+  const params=new URL(link,'https://www.edgeofliberty.us').searchParams;
+  assert.equal(params.get('flow')==='internal',internal);
+  assert.equal(reviewRegistration(saved,params),saved.registration);
+  assert.equal(reviewRegistration({},params),'');
+ }
+ assert.equal(recoveryLink({...saved,pending:false},false),'');
+});
+test('booking confirmation copy is independent of internal mail delivery state',()=>{
+ for(const notifications of [undefined,{}, {vendor:'sending'}, {vendor:'accepted',administrator:'accepted'}]){
+  const view=confirmationView({state:'paid',mode:'sandbox',quote:{amountMinor:2500},notifications});
+  assert.equal(view.confirmation,'Check your email for your booking confirmation.');
+ }
+ for(const state of ['submitted','capturing','failed','review','cancelled']){
+  assert.equal(confirmationView({state,quote:{amountMinor:0}}).confirmation,'');
+ }
+ const source=readFileSync(new URL('../../booktest/booking.js',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/result\.notifications|accepted for delivery|delivery is not yet confirmed/);
+});

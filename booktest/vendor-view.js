@@ -10,7 +10,17 @@ export function previewPath(value){
 export function confirmationView(result){
  const pageOnly=result.state==='submitted'&&result.quote.amountMinor===0;
  const payment=result.quote.amountMinor>0&&result.mode!=='complimentary'&&!pageOnly;
- return {pageOnly,payment,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:['paid','submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?"Thank you! Your payment was received.":({failed:'Your payment was not completed.',expired:'This checkout has expired.',cancelled:'Your unpaid checkout was cancelled.',review:'Your payment needs a closer look.',awaiting_approval:'Your payment is not complete yet.',capturing:'We’re confirming your payment.'}[result.state]||'We’re checking your registration.')};
+ const confirmation=result.state==='paid'?'Check your email for your booking confirmation.':'';
+ return {pageOnly,payment,confirmation,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:['paid','submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?"Thank you! Your payment was received.":({failed:'Your payment was not completed.',expired:'This checkout has expired.',cancelled:'Your unpaid checkout was cancelled.',review:'Your payment needs a closer look.',awaiting_approval:'Your payment is not complete yet.',capturing:'We’re confirming your payment.'}[result.state]||'We’re checking your registration.')};
+}
+// A stored receipt is a recovery reference, never the next checkout's order.
+export function reviewRegistration(saved,params){
+ const id=params.get('registration');
+ return saved.token&&params.getAll('registration').length===1&&/^[a-f0-9]{48}$/.test(id)&&id===saved.registration?id:'';
+}
+export function recoveryLink(saved,internal){
+ if(!saved.token||!saved.pending||!/^[a-f0-9]{48}$/.test(saved.registration))return '';
+ return '/booktest/?registration='+saved.registration+(internal?'&flow=internal':'');
 }
 export function registrationSession(storage,key,fresh=false){
  try{const saved=JSON.parse(storage.getItem(key)||'{}');
