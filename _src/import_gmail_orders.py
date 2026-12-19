@@ -13,6 +13,9 @@ COLOR = {'red': 217/255, 'green': 234/255, 'blue': 247/255}
 def lookback(now=None):
     end = now or datetime.now(ZoneInfo("America/Chicago"))
     start = end - timedelta(days=45)
+    # Never re-import messages predating the organizer's December cleanup.
+    floor=datetime(2026,12,19,8,48,tzinfo=ZoneInfo("America/Chicago"))
+    if end>=floor:start=max(start,floor)
     query = f'{QUERY} after:{int(start.timestamp())-1} before:{int(end.timestamp())+1}'
     return query, start, end
 
@@ -79,10 +82,13 @@ def attention_messages(orders, planning, relevant):
         if error:
             messages.append(f'⚠ Order {row[2]} has an unresolved Column B lookup ({error[1]})')
     # Live conditional formatting: =and(F1="",K1<>0). F is sitemap; K is 2026.
+    headers=planning[8] if len(planning)>8 else []
+    email_columns=[i for i,h in enumerate(headers) if str(h).lower()=='order email']
+    if len(email_columns)!=1:raise ValueError('Unknown Order Email column')
     for row in planning[9:]:
         row = list(row) + [''] * max(0, 44 - len(row))
         name = str(row[0]).strip()
-        matched_email = any(str(row[i]).strip().casefold() in emails for i in (12, 43))
+        matched_email = any(str(row[i]).strip().casefold() in emails for i in email_columns)
         if (name and not name.casefold().startswith('zz') and matched_email
                 and row[5] == '' and row[10] not in ('', 0, '0')):
             messages.append(f'⚠ {name}: Planning Column F sitemap/setup unresolved (blank F with 2026 participation)')
@@ -94,7 +100,7 @@ def read_attention(read, relevant):
         return []
     try:
         orders = read("'DOWNLOAD orders'!A:D", 'UNFORMATTED_VALUE')
-        planning = read("'Craft Fair Planning'!A:AR", 'UNFORMATTED_VALUE')
+        planning = read("'2027 Craft Fair Planning'!A:AR", 'UNFORMATTED_VALUE')
         messages = attention_messages(orders, planning, set(relevant))
     except Exception:
         messages = ['⚠ Order/setup attention checks unavailable; manual review required']
@@ -189,7 +195,8 @@ def process(dry_run=False, report=None):
         return next(t['properties'] for t in tabs if t['properties']['sheetId']==config['orders_sheet_id'])
     def read(area,mode='FORMULA'):
         return sheets.spreadsheets().values().get(spreadsheetId=book,range=area,valueRenderOption=mode).execute(num_retries=2).get('values',[])
-    prop=properties();assert prop['title']=='DOWNLOAD orders'
+    prop=properties()
+    if prop['sheetId']!=config['orders_sheet_id'] or prop['title']!='DOWNLOAD orders':raise RuntimeError('Incorrect Orders tab')
     if prop['gridProperties']['columnCount']<63:raise RuntimeError('PayPal columns AX:BK are missing')
     area=f"'DOWNLOAD orders'!A1:BK{prop['gridProperties']['rowCount']}"
     before=read(area)

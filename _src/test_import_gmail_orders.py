@@ -92,8 +92,8 @@ class DailyCommandTests(unittest.TestCase):
 class AttentionTests(unittest.TestCase):
  def planning(self, name='Example', sitemap='', year=1, email='a@example.invalid'):
   row=['']*44
-  for i,v in {0:name,5:sitemap,10:year,12:email}.items():row[i]=v
-  return [['headers']]*9+[row]
+  for i,v in {0:name,5:sitemap,10:year,13:email}.items():row[i]=v
+  return [['headers']]*8+[['']*13+['order email'],row]
  def test_existing_order_error_and_setup_warn_without_mutation(self):
   orders=[['key','#N/A (lookup failed)','R123','a@example.invalid']]
   warnings=imp.attention_messages(orders,self.planning(),{'R123'})
@@ -106,7 +106,7 @@ class AttentionTests(unittest.TestCase):
    self.assertEqual(imp.attention_messages(orders,planning,{'R123'}),[])
   self.assertEqual(imp.attention_messages([['key','#REF!','R9','a@example.invalid']],self.planning(),{'R123'}),[])
  def test_alternate_email_duplicate_errors_and_other_error(self):
-  planning=self.planning(email='other');planning[9][43]='A@example.invalid'
+  planning=self.planning(email='A@example.invalid')
   row=['key','#REF!','R123','a@example.invalid']
   warnings=imp.attention_messages([row,row],planning,{'R123'})
   self.assertEqual(len(warnings),2)
@@ -114,3 +114,10 @@ class AttentionTests(unittest.TestCase):
  def test_attention_read_failure_is_only_warning(self):
   with patch('builtins.print'):
    self.assertIn('unavailable',imp.read_attention(lambda *a: (_ for _ in ()).throw(OSError()),['R123'])[0])
+
+class CleanupTests(unittest.TestCase):
+ def test_manual_cleanup_excludes_prior_messages(self):
+  from datetime import datetime
+  from zoneinfo import ZoneInfo
+  now=datetime(2026,12,20,tzinfo=ZoneInfo('America/Chicago'))
+  self.assertEqual(imp.lookback(now)[1].date().isoformat(),'2026-12-19')

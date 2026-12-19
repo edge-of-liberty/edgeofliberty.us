@@ -198,3 +198,19 @@ class TemplateTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):orders.make_plan(order,HEADERS,[],[])
         order['participated']='no'
         self.assertFalse(orders.make_plan(order,HEADERS,[row],[row])['new'])
+
+class HistoryTests(unittest.TestCase):
+    def test_no_backfill_and_separate_publication_receipt(self):
+        order,_=fixture()
+        review={'state':'published','pageUrl':'https://www.edgeofliberty.us/example/','notices':{'publication':{'state':'accepted'}}}
+        with patch.object(orders,'Planning') as factory:
+            orders.record_history(order,review)
+            factory.assert_not_called()
+            order['historyVersion']=1
+            api=factory.return_value.client.spreadsheets.return_value
+            data=[['Event ID'],[order['id']+'/Approved']]
+            api.values.return_value.batchGetByDataFilter.return_value.execute.return_value={'valueRanges':[{'valueRange':{'values':data}}]}
+            orders.append_history(order,review,['Approved','Published','Publication email accepted'],lambda:None)
+            request=api.batchUpdate.call_args.kwargs['body']['requests'][0]['appendCells']
+            self.assertEqual(request['sheetId'],1970271219)
+            self.assertEqual([r['values'][5]['userEnteredValue']['stringValue'] for r in request['rows']],['Published','Publication email accepted'])

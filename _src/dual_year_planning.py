@@ -11,7 +11,7 @@ import sys
 from google_sheets import SheetsError, private_write
 from fetch_planning_sheet import planning_values, column_name
 
-SOURCES = ((2026, 1777984672, 'Craft Fair Planning'),
+SOURCES = ((2026, 1777984672, '2026 Craft Fair Planning'),
            (2027, 514124464, '2027 Craft Fair Planning'))
 ROOT = Path(__file__).resolve().parent.parent
 

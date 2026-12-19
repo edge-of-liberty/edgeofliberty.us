@@ -26,7 +26,42 @@ def save(order,review):
     result=bridge('save',id=order['id'],version=review.get('version',0),value=review)
     if not isinstance(result,dict) or result.get('state')!=review['state'] or result.get('version')!=review.get('version',0)+1 or result.get('plan')!=review.get('plan'):
         raise RuntimeError('Approval persistence not verified; processing and publication stopped. Resume this order before building.')
+    record_history(order,result)
     return result
+
+def record_history(order,review):
+    if order.get('historyVersion')!=1:return
+    events=[]
+    if review.get('state') in ('approved','applied','awaiting_publication','published'):
+        events.append('Approved')
+    if review.get('state')=='published':
+        events.append('Published')
+        notice=review.get('notices',{}).get('publication',{})
+        if notice.get('state')=='accepted':events.append('Publication email accepted')
+        elif notice:events.append('Publication email unconfirmed')
+    if not events:return
+    from order_lock import sheets_order_lock
+    with sheets_order_lock() as check:
+        append_history(order,review,events,check)
+
+def append_history(order,review,events,check):
+    p=Planning();api=p.client.spreadsheets()
+    sheet=1970271219
+    ranges=api.values().batchGetByDataFilter(spreadsheetId=p.book,body={'dataFilters':[{'gridRange':{'sheetId':sheet,'endColumnIndex':1}}]}).execute(num_retries=0)
+    rows=ranges['valueRanges'][0]['valueRange']['values']
+    if rows[0]!=['Event ID']:raise RuntimeError('Incorrect submission history tab')
+    seen={r[0] for r in rows if r}
+    from datetime import timezone
+    pending=[]
+    for event in events:
+        key=order['id']+'/'+event
+        if key in seen:continue
+        values=[key,datetime.now(timezone.utc).isoformat(),order['id'],order['customer']['name'],order.get('kind','booking'),event,
+                ', '.join(order['quote']['dates']),str(order['quote']['amountMinor']/100),review.get('pageUrl','') if event!='Approved' else '',
+                'vendor' if event.startswith('Publication email') else '']
+        pending.append({'values':[{'userEnteredValue':{'stringValue':v}} for v in values]})
+    if pending:check()
+    if pending:api.batchUpdate(spreadsheetId=p.book,body={'requests':[{'appendCells':{'sheetId':sheet,'rows':pending,'fields':'userEnteredValue'}}]}).execute(num_retries=0)
 
 def col(index):
     result=''
@@ -137,6 +172,10 @@ class Planning:
         from order_email_review import clients
         from google_sheets import load_config
         self.config=load_config();_,self.client=clients(self.config);self.book=self.config['spreadsheet_id']
+        tabs=self.client.spreadsheets().get(spreadsheetId=self.book,fields='sheets(properties(sheetId,title))').execute(num_retries=0)['sheets']
+        names={t['properties']['sheetId']:t['properties']['title'] for t in tabs}
+        if names.get(SID)!=TAB or names.get(1345923496)!='DOWNLOAD orders' or self.config['orders_sheet_id']!=1345923496:
+            raise RuntimeError('Planning or Orders identity changed; no write attempted')
     def read(self,mode='FORMATTED_VALUE'):
         return self.client.spreadsheets().values().get(spreadsheetId=self.book,range=f"'{TAB}'!A9:AQ",valueRenderOption=mode).execute(num_retries=0).get('values',[])
     def apply(self,plan):
@@ -277,7 +316,8 @@ def finish_publication():
                 print('Page publication pending; final email retained for the next normal run.');continue
             review['state']='published';review=save(order,review)
         if review.get('state')=='published' and not review.get('notices',{}).get('publication'):
-            bridge('send',id=order['id'],kind='publication')
+            review=bridge('send',id=order['id'],kind='publication')
+        if review.get('state')=='published':record_history(order,review)
 
 if __name__=='__main__':
     try:review_orders('--dry-run' in sys.argv,interactive='--interactive' in sys.argv)
