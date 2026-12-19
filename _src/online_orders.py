@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from datetime import datetime
+from vendor_links import DOMAINS, vendor_link
 from vendor_identity import load as aliases_load, canonical, rename, PATTERN
 ROOT=Path(__file__).resolve().parents[1]
 TAB='2027 Craft Fair Planning'
@@ -128,6 +129,9 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
                 if value==previous[key]:continue
                 if str(cell(row,idx[header])).strip() not in (str(previous[key]).strip(),str(value).strip()):
                     raise RuntimeError('Organizer changed '+header+' after submission; review before applying')
+            if key in DOMAINS and value:
+                value=vendor_link(key,value)
+                if not value:raise RuntimeError('Invalid vendor link: '+header)
             put(header,value)
         if not new:put('slug',new_slug)
     if order.get('kind')!='page_change':

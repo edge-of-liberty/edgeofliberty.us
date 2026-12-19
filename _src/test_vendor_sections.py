@@ -41,6 +41,11 @@ class VendorSectionsTests(unittest.TestCase):
                 html=self.render(description,products)
                 self.assertNotIn('class="vendor-profile-section"',html)
                 self.assertNotIn('<h3>About the vendor</h3>',html);self.assertNotIn('<h3>Products and services</h3>',html)
+    def test_display_links_without_changing_source(self):
+        html=self.render(None,None,{'website':'example.org','facebook':'mybusiness','instagram':'@shop','youtube':'channel/abc','pinterest':'shop','tiktok':'invalid link'})
+        for url in ['example.org','www.facebook.com/mybusiness','www.instagram.com/shop/','www.youtube.com/channel/abc','www.pinterest.com/shop/']:
+            self.assertIn('href="https://'+url+'"',html)
+        self.assertNotIn('invalid link',html)
     def test_only_explicit_public_contacts_are_published(self):
         for public in [None,{'public_email':'public@example.com','public_phone':'555-public'}]:
             html=self.render('About text','Products text',public)

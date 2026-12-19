@@ -4,6 +4,7 @@ import html
 import json
 import os
 import sys
+from vendor_links import DOMAINS, vendor_link
 
 # Expected vendor layout: ROOT/<slug>/{description.txt, image files...} — no subdirs, no copying
 
@@ -77,7 +78,7 @@ def vendor_jsonld(v, name, slug, hero_image, desc):
         org["image"] = f"{SITE_BASE}/{slug}/{hero_image}"
     same_as = [
         (v.get(field) or "").strip()
-        for field in ("website", "store", "facebook", "instagram", "youtube", "tiktok")
+        for field in ("website", "store", "facebook", "instagram", "youtube", "tiktok", "pinterest")
         if (v.get(field) or "").strip().startswith("http")
     ]
     if same_as:
@@ -135,6 +136,9 @@ with open(BUILD_JSON, encoding="utf-8") as f:
 
 # Identity ingestion is independent of annual directory/publication eligibility.
 identity_vendors = data["vendors"]
+for vendor in identity_vendors:
+    for field in DOMAINS:
+        if field in vendor:vendor[field] = vendor_link(field, vendor[field])
 directory_vendors = [v for v in identity_vendors
                      if "participation" not in v or any(v["participation"].values())]
 page_vendors = [v for v in identity_vendors
@@ -288,6 +292,7 @@ for v in regular_vendors:
             ("instagram", ""),
             ("youtube", ""),
             ("tiktok", ""),
+            ("pinterest", ""),
             ("public_email", "mailto:"),
             ("public_phone", "tel:"),
         ]

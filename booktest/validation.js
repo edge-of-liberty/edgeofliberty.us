@@ -11,6 +11,7 @@ export function validateProfile(values,{returning=false,editing=true}={}){
  for(const [key,max] of Object.entries(profileLimits)){
   const value=values[key]??'';
   if(typeof value!=='string'||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))errors[key]='Remove unsupported control characters.';
+  else if(Object.hasOwn(linkPlatforms,key)&&vendorLink(key,value)===null)errors[key]=linkPlatforms[key]?'Enter a username, @handle or complete profile URL.':'Enter a website address such as example.com.';
   else if(max!==null&&value.length>max)errors[key]=`Use no more than ${max} characters.`;
  }
  if(/[\r\n]/.test(String(values.contactName??'').trim()))errors.contactName='Enter the contact name on one line.';
@@ -45,4 +46,27 @@ export function shortDescriptionState(value){
  const text=String(value).trim(),count=Array.from(text).length;
  const error=!count?'Enter a short description of 10–70 characters.':/[\r\n]/.test(text)?'Keep your short description on one line.':count<10?'Use at least 10 characters for your short description.':count>70?'Use no more than 70 characters. Your text has not been shortened.':'';
  return {text,count,counter:`${count}/70`,error};
+}
+// Same rules in the booking API and browser. Never turn arbitrary paths into links.
+const linkPlatforms={facebook:'facebook.com',instagram:'instagram.com',tiktok:'tiktok.com',youtube:'youtube.com',pinterest:'pinterest.com',website:'',store:''};
+export function vendorLink(field,value){
+ const raw=value.trim(),domain=linkPlatforms[field];
+ if(!raw)return '';
+ if(raw.length>2048||/[\s\\<>"\x00-\x1f]/.test(raw))return null;
+ if(/^https?:\/\//i.test(raw)||/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]|$)/i.test(raw)&&(!domain||raw.includes('/')||raw.endsWith(domain))){
+  const link=/^https?:/i.test(raw)?raw:'https://'+raw;
+  try{
+   const u=new URL(link);
+   if(!/^https?:\/\/[^/]/i.test(link)||u.username||u.password||!/^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(u.hostname))return null;
+   return link.length<=2048?link:null;
+  }catch{return null;}
+ }
+ if(!domain||raw.startsWith('//'))return null;
+ const id=raw.replace(/^\//,'').replace(/\/$/,'').replace(/^@/,'');
+ const prefix='https://www.'+domain+'/';
+ if(field==='facebook'&&/^(groups\/[\w.-]+|profile\.php\?id=\d+)$/.test(id)||
+    field==='youtube'&&/^(channel|c|user)\/[\w.-]+$/.test(id))return prefix+id;
+ const pattern={facebook:/^[a-z0-9.]+$/i,instagram:/^[\w.]{1,30}$/,tiktok:/^[\w.]{1,24}$/,youtube:/^[\w.-]+$/,pinterest:/^\w+$/};
+ if(!pattern[field].test(id)||id.includes('..')||id.startsWith('.')||id.endsWith('.')||id.length>100)return null;
+ return prefix+(['youtube','tiktok'].includes(field)?'@':'')+id+(['instagram','pinterest'].includes(field)?'/':'');
 }

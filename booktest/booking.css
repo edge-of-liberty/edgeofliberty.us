@@ -5,7 +5,7 @@
 #vendor-booking label>input:not([type=checkbox]):not([type=radio]),#vendor-booking label>textarea{margin-top:.35rem}
 #vendor-booking #email-form,#vendor-booking #code-form{max-width:36rem;padding:1rem;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
 #vendor-booking #email-form button,#vendor-booking #code-form button{margin:0}
-#vendor-booking .profile-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem}
+#vendor-booking .profile-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:0 1rem}
 #vendor-booking .field-help{margin:-.6rem 0 1rem;color:#4b5563;font-size:.95rem}
 #vendor-booking textarea[name=description]{min-height:8rem;white-space:pre-wrap}
 #vendor-booking #photo-help{margin:1rem 0}
@@ -51,3 +51,23 @@ main:has(#vendor-booking:not([hidden])){max-width:1280px;padding-top:1.5rem}#ven
 #vendor-booking #registration-intro h2 {margin-bottom:.25rem}
 #vendor-booking #registration-intro p {margin-top:0}
 #vendor-booking #notice:empty {display:none}
+
+/* Compact review, without changing registration typography or provider touch targets. */
+#vendor-booking #order-summary {margin:.75rem 0;padding:0;max-width:44rem}
+#vendor-booking #summary-title {scroll-margin-top:6rem;margin:0 0 .35rem}
+#vendor-booking #amount-due,#vendor-booking #selection-total {display:block;font-weight:700;font-size:1.15rem;margin:.4rem 0}
+#vendor-booking #summary-lines {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.2rem .75rem}
+#vendor-booking #summary-lines p {margin:0}
+#vendor-booking #order-summary :is(h3,label,p:not(#summary-lines p)) {margin:.55rem 0 .25rem}
+#vendor-booking #order-summary .card-field {min-height:52px;height:54px}
+#vendor-booking #order-summary .card-row {gap:.65rem}
+#vendor-booking #order-summary #paypal-alternative {margin-top:.5rem;padding-top:0}
+#vendor-booking .pass-offer {border-left:4px solid var(--accent);background:var(--card);padding:.65rem 1rem;margin:.7rem 0}
+#vendor-booking .pass-offer p {margin:0 0 .4rem}
+#vendor-booking :is(.pass-offer,#order-summary) button {min-height:44px;margin:.4rem .4rem .2rem 0;max-width:100%;white-space:normal}
+@media(max-width:540px){
+ #vendor-booking .pass-offer button,#vendor-booking #pay {width:100%;margin-right:0}
+ #vendor-booking #order-summary .card-row {grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
+ #vendor-booking #order-summary .card-row>div {display:flex;flex-direction:column;justify-content:space-between}
+}
+#vendor-booking #cardholder-name {box-sizing:border-box}

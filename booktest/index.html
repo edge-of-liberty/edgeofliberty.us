@@ -4,7 +4,7 @@ title: "2027 Valparaiso Craft Fair Vendor Fees, Dates and Booking | The Edge of 
 description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs for $250 or individual fairs from $25 in advance."
 ---
 
-<link rel="stylesheet" href="/booktest/booking.css">
+<link rel="stylesheet" href="/booktest/booking.css?v=review-pass">
 <article>
   {% include booking-options.html registration=true %}
   <section id="vendor-booking" hidden>
@@ -120,11 +120,23 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
       <p>No PayPal transaction or real booking will be created.</p>
       <label>Authorization key <span class="field-requirement">Required</span> <input name="testKey" type="password" autocomplete="off"></label>
     </fieldset>
+    <p id="selection-total" aria-live="polite" hidden></p>
+    <div class="pass-offer" id="selection-offer" hidden>
+      <p role="status"></p>
+      <button type="button" id="selection-switch">Switch to Season Pass</button>
+      <button type="button" class="secondary" id="selection-keep">Keep My Selected Dates</button>
+    </div>
     <button id="review-order">Review order</button>
   </form>
   <section id="order-summary" hidden aria-labelledby="summary-title">
-    <h2 id="summary-title">Review your registration</h2>
+    <h2 id="summary-title" tabindex="-1">Review your registration</h2>
+    <strong id="amount-due"></strong>
     <div id="summary-lines"></div>
+    <div class="pass-offer" id="review-offer" hidden>
+      <p role="status"></p>
+      <button type="button" id="review-switch">Switch to Season Pass</button>
+      <button type="button" class="secondary" id="review-keep">Keep My Selected Dates</button>
+    </div>
     <p id="payment-explanation">Pay securely by credit or debit card without a PayPal account. Card fields are hosted by PayPal. Registration is confirmed only after payment is verified.</p>
     <div id="embedded-payment" hidden>
       <h3>Credit or debit card</h3>
@@ -161,4 +173,4 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
   </section>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
-<script type="module" src="/booktest/booking.js?v=history"></script>
+<script type="module" src="/booktest/booking.js?v=review-pass"></script>

@@ -14,6 +14,22 @@ def fixture():
     for key,value in {'Company':'Original','order email':'vendor@example.com','slug':'original','May-16':'Paid'}.items():row[HEADERS.index(key)]=value
     return order,row
 class ReviewTests(unittest.TestCase):
+    def test_normalized_sheet_updates_new_and_returning(self):
+        order,row=fixture()
+        order['customer'].update(facebook='horsedog',instagram='@horsedog',tiktok='@horsedog')
+        for new in (True,False):
+            order.update(returning=not new,participated='no' if new else 'yes',review='new' if new else 'edit')
+            rows=[] if new else [row]
+            with tempfile.TemporaryDirectory() as root:
+                plan=orders.make_plan(order,HEADERS,rows,rows,root=root)
+            updates={item['header']:item['after'] for item in plan['updates']}
+            self.assertEqual(updates['Facebook'],'https://www.facebook.com/horsedog')
+            self.assertEqual(updates['Instagram'],'https://www.instagram.com/horsedog/')
+            self.assertEqual(updates['TikTok'],'https://www.tiktok.com/@horsedog')
+            self.assertNotIn('May-30',updates)
+        order['customer']['instagram']='bad handle'
+        with self.assertRaisesRegex(RuntimeError,'Invalid vendor link'):orders.make_plan(order,HEADERS,[row],[row])
+
     def test_historical_page_reuse_preserves_files_and_rejects_duplicate_row(self):
         order,row=fixture()
         order.update(mode='sandbox',returning=False,participated='no',historicalSlug='original')

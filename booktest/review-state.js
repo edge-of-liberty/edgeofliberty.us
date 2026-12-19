@@ -19,3 +19,29 @@ export function verificationFailure(path,code){
   ? 'We couldn’t confirm your email request. Check your inbox, then try again if no code arrives.'
   : 'We couldn’t load your registration. Please try the same code again shortly.';
 }
+
+export function passOffer(profile,dates,quote){
+ if(!profile?.passMinor||profile.existing.annual||profile.existing.dates.length||quote?.annual||
+    profile.dates.some(d=>!profile.offers?.[d]||profile.offers[d].closed||profile.offers[d].soldOut))return null;
+ const total=quote?.amountMinor??dates.reduce((sum,d)=>sum+profile.offers[d].amountMinor,0);
+ return total>profile.passMinor?{total,savings:total-profile.passMinor,count:dates.length}:null;
+}
+
+// Keep the heading visible while provider frames mount, unless the vendor moves on.
+export function beginReview(title,panel,win=window){
+ let moved=false;
+ const events=['pointerdown','keydown','wheel','touchstart'];
+ const move=()=>{moved=true;};
+ const position=()=>{
+  title.focus({preventScroll:true});
+  title.scrollIntoView({block:'start',behavior:'instant'});
+ };
+ events.forEach(e=>win.addEventListener(e,move,true));
+ panel.inert=true;
+ position();
+ return ()=>{
+  panel.inert=false;
+  events.forEach(e=>win.removeEventListener(e,move,true));
+  if(!moved&&!title.closest('[hidden]'))position();
+ };
+}

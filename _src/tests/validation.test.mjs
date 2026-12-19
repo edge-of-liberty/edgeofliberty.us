@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../../booktest/validation.js',import.meta.url),'utf8');
-const {requiredProfileFields,validateProfile,validateEmail,validateCode,showErrors}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {vendorLink,requiredProfileFields,validateProfile,validateEmail,validateCode,showErrors}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const base={name:'Fixture Crafts',contactName:'Contact',phone:'555-0100',shortDescription:'Handmade textiles'};
 test('new registrations require contact details and the short description',()=>{
  assert.deepEqual(requiredProfileFields(false),['name','contactName','phone','shortDescription']);
@@ -20,7 +20,7 @@ test('existing server length, whitespace, email and control-character rules are 
  for(const [field,value] of [['name','A'],['name','  '],['name','x'.repeat(161)],['contactName','\n'],['contactName','Two\nNames'],['phone',' '],['website','x'.repeat(2049)],['publicEmail','invalid'],['description','bad\u0000text']]){
   assert.ok(validateProfile({...base,[field]:value})[field],field);
  }
- assert.deepEqual(validateProfile({...base,website:'social handle',description:'First\n\nSecond',publicEmail:' person@example.com '}),{});
+ assert.deepEqual(validateProfile({...base,website:'example.org',description:'First\n\nSecond',publicEmail:' person@example.com '}),{});
  assert.ok(validateEmail(''));assert.ok(validateEmail('local@host'));assert.equal(validateEmail(' person@example.com '),'');
  assert.ok(validateCode('123'));assert.ok(validateCode('abcdef'));assert.equal(validateCode('123456'),'');
 });
@@ -50,4 +50,9 @@ test('short description uses trimmed 10–70 character bounds and an accurate co
  }
  assert.ok(shortDescriptionState('Handmade\ntextiles').error);
  assert.equal(shortDescriptionState('😀'.repeat(10)).counter,'10/70');
+});
+test('public links accept handles, platform paths and existing URLs, rejecting ambiguous text',()=>{
+ for(const [key,raw,expected] of [['instagram','mybusiness','https://www.instagram.com/mybusiness/'],['facebook','groups/mybusiness','https://www.facebook.com/groups/mybusiness'],['pinterest','@business','https://www.pinterest.com/business/'],['tiktok','/@shop','https://www.tiktok.com/@shop'],['youtube','@shop','https://www.youtube.com/@shop'],['website','example.org','https://example.org']])assert.equal(vendorLink(key,raw),expected);
+ const url='https://www.instagram.com/Shop/?ref=site';assert.equal(vendorLink('instagram',url),url);
+ for(const value of ['not a handle','//example.com','javascript:alert(1)','a/b','https://bad','@'])assert.ok(validateProfile({...base,instagram:value}).instagram);
 });
