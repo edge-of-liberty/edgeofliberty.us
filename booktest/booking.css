@@ -71,3 +71,6 @@ main:has(#vendor-booking:not([hidden])){max-width:1280px;padding-top:1.5rem}#ven
  #vendor-booking #order-summary .card-row>div {display:flex;flex-direction:column;justify-content:space-between}
 }
 #vendor-booking #cardholder-name {box-sizing:border-box}
+
+#vendor-booking #vendor-identifier {box-sizing:border-box;max-width:100%;min-height:44px}
+#vendor-booking #participation button {max-width:100%;min-height:44px;white-space:normal}

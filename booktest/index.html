@@ -4,7 +4,7 @@ title: "2027 Valparaiso Craft Fair Vendor Fees, Dates and Booking | The Edge of 
 description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs for $250 or individual fairs from $25 in advance."
 ---
 
-<link rel="stylesheet" href="/booktest/booking.css?v=review-pass">
+<link rel="stylesheet" href="/booktest/booking.css?v=identifier">
 <article>
   {% include booking-options.html registration=true %}
   <section id="vendor-booking" hidden>
@@ -41,15 +41,14 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
     <p id="verification-status" role="status"></p>
   </form>
   <section hidden id="participation">
-    <h2 tabindex="-1" id="prior-question">Let's find your vendor information</h2>
-    <p>We couldn't find a current vendor registration associated with your email address.</p>
-    <p>If you've participated before, enter either the email address you previously used or the URL of your vendor page.</p>
-    <p>If you're new, select Start a New Vendor Page.</p>
+    <h2 tabindex="-1" id="prior-question">Let's get you registered!</h2>
+    <p>We couldn't find a vendor registration associated with your email address.</p>
+    <p id="new-page-help">If you're new, select Start a New Vendor Page.</p>
+    <button type="button" id="create-vendor-page">Start a New Vendor Page</button>
     <form id="find-page">
-      <label>Previous email address (optional)<input id="previous-email" type="email" autocomplete="off" maxlength="254"></label>
-      <label>Existing vendor-page URL (optional)<input id="previous-url" type="text" inputmode="url" placeholder="https://www.edgeofliberty.us/your-business/"></label>
+      <label for="vendor-identifier">If you've participated before, enter either the email address you previously used or the URL of your vendor page.</label>
+      <input id="vendor-identifier" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lookup-result">
       <button>Find My Vendor Information</button>
-      <button type="button" id="create-vendor-page">Start a New Vendor Page</button>
     </form>
     <p id="lookup-result" role="status"></p>
     <form id="previous-proof" hidden>
@@ -57,7 +56,6 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
       <button>Verify previous email</button>
     </form>
     <button type="button" hidden id="continue-existing">Continue with my previous email</button>
-    <p><a href="mailto:craft-fairs@edgeofliberty.us">Contact the organizer</a> to verify ownership and connect a different email address.</p>
   </section>
   <form id="registration-form" hidden>
     <h2 id="welcome" tabindex="-1" style="scroll-margin-top:6rem">Tell us about your business</h2>
@@ -173,4 +171,4 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
   </section>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
-<script type="module" src="/booktest/booking.js?v=social-blur"></script>
+<script type="module" src="/booktest/booking.js?v=identifier"></script>

@@ -194,13 +194,13 @@ $('create-vendor-page').onclick=()=>{
 };
 function showMatch(match,verified){
  if(!match.found){
-  lookupResult.textContent=match.ambiguous?'More than one page matches. Please contact the organizer.':'No matching page found. Check your details, try another search or start a new vendor page.';
+  lookupResult.textContent=match.ambiguous?'More than one page matches. Try another email address or vendor-page URL.':'No matching page found. Check your details, try another search or start a new vendor page.';
   return;
  }
  previousProfile=match.canContinue&&(verified?.vendor||verified?.historical?.name)?verified:null;
  $('continue-existing').hidden=!previousProfile;
  $('continue-existing').textContent='Continue with verified information';
- lookupResult.textContent=match.name+(previousProfile?' — Continue to confirm your information and book.':' — Enter the email used for this registration to verify ownership, or contact the organizer.');
+ lookupResult.textContent=match.name+(previousProfile?' — Continue to confirm your information and book.':' — Enter the email used for this registration to verify ownership.');
  if(match.pageUrl)showPreview(match.pageUrl);
 }
 function search(actionFn){
@@ -208,13 +208,16 @@ function search(actionFn){
  action(async()=>{
   try{await actionFn(version);}
   catch(error){
-   if(version===lookupVersion)lookupResult.textContent=error.name==='Error'?error.message:'Please try again or contact the organizer.';
+   if(version===lookupVersion)lookupResult.textContent=error.name==='Error'?error.message:'Please check your details and try again.';
   }
  });
 }
 $('find-page').onsubmit=event=>{
  event.preventDefault();resetLookup();
- const previousEmail=$('previous-email').value.trim().toLowerCase(),pageUrl=$('previous-url').value.trim();
+ const value=$('vendor-identifier').value.trim();
+ const page=/^(?:https?:\/\/)?(?:www\.)?edgeofliberty\.us\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?(?:[?#].*)?$/i.exec(value);
+ const pageUrl=page?'https://www.edgeofliberty.us/'+page[1].toLowerCase()+'/':'';
+ const previousEmail=!page&&!validateEmail(value)?value.toLowerCase():'';
  if(!previousEmail&&!pageUrl){lookupResult.textContent='Enter a previous email address or vendor-page URL.';return;}
  search(async version=>{
   if(previousEmail&&previousEmail!==profile.confirmedEmail){
@@ -256,14 +259,14 @@ function renderProfile(newVendor=false){
   $('email-form').hidden=true;$('code-form').hidden=true;$('participation').hidden=false;
   focusWelcome($('prior-question'));
   const prior=profile.historical;
-  if(prior?.conflict){$('create-vendor-page').hidden=true;lookupResult.textContent='We found a possible match under another registration. Verify the current registration email or contact the organizer.';}
+  if(prior?.conflict){$('new-page-help').hidden=$('create-vendor-page').hidden=true;lookupResult.textContent='We found a possible match under another registration. Verify the current registration email.';}
   else if(prior?.name){
    previousProfile=profile;
    $('continue-existing').hidden=false;
    $('continue-existing').textContent=prior.pageUrl?'Book with my existing page':'Complete my vendor information';
    lookupResult.textContent=prior.name+(prior.pageUrl?' — We found your existing page.':' — Please confirm your details and fill in anything missing.');
    if(prior.pageUrl){
-    $('create-vendor-page').hidden=true;
+    $('new-page-help').hidden=$('create-vendor-page').hidden=true;
     showPreview(prior.pageUrl);
    }
   }
@@ -334,7 +337,7 @@ function setIntent(intent){
 }
 $('choose-page').onclick=()=>setIntent('page');$('choose-booking').onclick=()=>setIntent('booking');
 $('edit-profile').onclick=()=>{const editing=form.elements.review.value!=='edit';form.elements.review.value=editing?'edit':'good';$('edit-profile').setAttribute('aria-expanded',String(editing));$('edit-profile').textContent=editing?'Keep existing information':'Add page changes to this booking';reviewChanged();updateReview();};
-$('close-preview').onclick=()=>{$('page-preview').hidden=true;$('vendor-page').setAttribute('aria-expanded','false');($('participation').hidden?$('vendor-page'):$('previous-email')).focus();};
+$('close-preview').onclick=()=>{$('page-preview').hidden=true;$('vendor-page').setAttribute('aria-expanded','false');($('participation').hidden?$('vendor-page'):$('vendor-identifier')).focus();};
 $('vendor-page').onclick=()=>showPreview(profile.vendor?.pageUrl);
 async function showPreview(pageUrl){
  const panel=$('page-preview'),frame=$('vendor-frame'),status=$('preview-status');panel.hidden=false;$('vendor-page').setAttribute('aria-expanded','true');
