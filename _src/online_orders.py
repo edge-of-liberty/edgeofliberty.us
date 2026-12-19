@@ -1,5 +1,5 @@
 """Private organizer review integrated with process_orders.sh and build.sh.
-No public admin endpoint. Normal processing approves eligible orders without prompts.
+No public admin endpoint. New approvals require explicit organizer-selected order IDs.
 """
 import copy
 import hashlib
@@ -271,10 +271,20 @@ def apply_files(plan,root=ROOT):
         if current!=item['after']:
             temp=path.with_suffix('.tmp');temp.write_text(item['after']);temp.replace(path)
 
-def review_orders(dry_run=False,interactive=False):
+def review_orders(dry_run=False,interactive=False,approved_ids=()):
     # Publication and notices run only after the Pages and snapshot checks.
     print('[ORDERS] Checking captured orders and pending profile submissions',flush=True)
     pending=bridge('list');planning=None
+    applied=0
+    if not interactive and not dry_run:
+        allowed=set(approved_ids)
+        known={item['order']['id'] for item in pending}
+        if allowed-known or any(not re.fullmatch('[0-9a-f]{48}',i) for i in allowed):
+            raise RuntimeError('Unknown or invalid organizer approval ID. No online approvals applied.')
+        missing=[item['order']['id'] for item in pending if not item['review'] and item['order']['id'] not in allowed]
+        if missing:
+            print('PENDING: organizer approval required for '+', '.join(missing),file=sys.stderr)
+            raise SystemExit(75)
     for item in pending:
         order=item['order'];review=item['review'] or {}
         if review.get('state')=='rejected':
@@ -285,7 +295,7 @@ def review_orders(dry_run=False,interactive=False):
             continue
         if review.get('state') in ('applied','published','rejected','awaiting_publication'):continue
         print(f"\nSANDBOX {order['customer']['name']} — {order['customer']['email']}\n${order['quote']['amountMinor']/100:.2f}; capture {order.get('captureId','No payment — page only')}\nRequested: {', '.join(order['quote']['dates']) or 'Page changes only'}\nOrder {order['id']}")
-        if dry_run:print('Pending automatic approval; dry run made no changes.');continue
+        if dry_run:print('Awaiting organizer approval; dry run made no changes.');continue
         if review.get('state')=='refund_requested':
             if not interactive:raise RuntimeError('Unresolved refund requires explicit reconciliation; build stopped')
             print('Refund response uncertain. Re-enter explicit refund confirmation to reconcile; no approval permitted.')
@@ -301,7 +311,7 @@ def review_orders(dry_run=False,interactive=False):
             print('Vendor page:',plan['oldSlug'],'→',plan['slug'])
             if order.get('kind')!='page_change':print('DOWNLOAD orders: one Paid line per requested date, keyed by this order ID, date SKU and verified Order Email. Planning formulas remain unchanged.')
             for change in plan['updates']+plan['files']:print(f"{change.get('header',change.get('filename'))}:\n  Previous: {change['before']}\n  Proposed: {change['after']}")
-            choice=input('[a] APPROVE and record these changes, [r] Reject & refund, [Enter] Leave pending: ').strip().lower() if interactive else 'a'
+            choice=input('[a] APPROVE and record these changes, [r] Reject & refund, [Enter] Leave pending: ').strip().lower() if interactive else ('a' if order['id'] in allowed else '')
             if choice=='r':
                 if order.get('kind')=='page_change':
                     confirmation=input('Type REJECT '+order['id']+' to decline page changes: ')
@@ -315,7 +325,12 @@ def review_orders(dry_run=False,interactive=False):
                 continue
             if choice!='a':raise RuntimeError('Unrecognized review choice; nothing approved. Build stopped.')
             review=save(order,dict(state='approved',historyFrom='Approved',plan=plan,businessName=plan['businessName'],pageUrl='https://www.edgeofliberty.us/'+plan['slug']+'/'))
+        if review.get('state')!='approved':raise RuntimeError('Unrecognized approval state; publication stopped')
         apply_approval(order,review,planning or Planning())
+        applied+=1
+    if not dry_run:
+        from run_summary import count
+        count('online',applied)
 
 def apply_approval(order,review,planning):
         if review['plan'].get('schemaVersion')!=2:raise RuntimeError('Legacy approval plan requires explicit recovery; no spreadsheet writes attempted')
@@ -410,6 +425,7 @@ def finish_publication():
 def main():
     import argparse
     parser=argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument('--result-file',help=argparse.SUPPRESS)  # Gmail wrapper owns this file
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument('--stage-publication',action='store_true')
     mode.add_argument('--publication-requested')
@@ -420,9 +436,10 @@ def main():
     if args.publication_requested is not None:
         if not re.fullmatch('[0-9a-f]{64}',args.publication_requested):parser.error('Invalid snapshot version')
         if not publication_requested(args.publication_requested):
-            raise RuntimeError('Live vendor marker pending. Email withheld; retry normal publication.')
+            raise SystemExit(75)
         return
-    review_orders(args.dry_run,interactive=args.interactive)
+    review_orders(args.dry_run,interactive=args.interactive,
+                  approved_ids=os.environ.get('EOL_APPROVED_ORDER_IDS','').replace(',', ' ').split())
 
 if __name__=='__main__':
     try:main()

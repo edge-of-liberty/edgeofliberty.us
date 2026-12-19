@@ -32,6 +32,7 @@ OBSOLETE_CHH_SOURCES = {
     *{f'{slug}/rentedUntil.txt' for slug in ('blue', 'green', 'purple', 'teal')},
 }
 TOOL_FILES = {
+    '_src/run_summary.py', '_src/unattended.sh', '_src/test_unattended.py',
     '_src/approved_orders.py', '_src/test_approved_orders.py',
     '_src/online_orders.py', '_src/vendor_identity.py', '_src/test_online_orders.py', '_src/process_orders.sh',
     '_src/build.sh', '_src/build_chh.py', '_src/build_dates.py', '_src/build_home.py',
@@ -46,6 +47,12 @@ TOOL_FILES = {
     '_src/sync_sitemap_sheet.py', '_src/test_sync_sitemap_sheet.py',
 }
 
+
+from run_summary import Summary, take_counts
+summary=Summary()
+
+def pending(exc):
+    return isinstance(exc,TimeoutError) or getattr(exc,'returncode',None)==75
 
 def run(*args, cwd=ROOT, capture=False):
     return subprocess.run([str(a) for a in args], cwd=cwd, check=True,
@@ -349,7 +356,9 @@ def verify_pages(repo,target):
         if status=='built':
             print(f'[PAGES] {site} published {sha[:12]}')
             return
-        if status in ('errored','failed','cancelled') or time.monotonic()>=deadline:
+        if time.monotonic()>=deadline and status not in ('errored','failed','cancelled'):
+            raise TimeoutError(f'{site} {sha[:12]} still pending; resume with the same command')
+        if status in ('errored','failed','cancelled'):
             raise RuntimeError(f'{site} {sha[:12]} publication not verified ({status}); rerun after resolving Pages')
         time.sleep(20)
 
@@ -394,10 +403,14 @@ def publish_booking_snapshot(source=None):
         '--website-commit',git(ROOT,'rev-parse','HEAD').strip(),cwd=repo,capture=True)
     result=json.loads(receipt.stdout)
     print(f"[DATA] Booking snapshot {'unchanged' if result.get('unchanged') else 'published'} and read-back verified: {result['version'][:12]} ({result['vendors']} vendors); no Lambda redeployment")
+    summary.stages['Snapshot']='unchanged, verified' if result.get('unchanged') else 'published, verified'
+    summary.start('Notifications')
     try:
         run_online_orders('--publication-requested',result['version'])
+        summary.stages['Notifications']='eligible receipts verified'
         print('[NOTICES] Publication history and eligible notification receipts checked')
     except (subprocess.CalledProcessError,OSError,RuntimeError) as exc:
+        if pending(exc):raise TimeoutError('Live vendor page pending; notices withheld') from exc
         raise PublicationError('Snapshot verified. Publication follow-up interrupted. Check saved status before retrying.') from exc
 
 
@@ -422,6 +435,8 @@ def main():
     parser.add_argument('command', choices=['all', 'build-only', 'eol', 'chh-site', 'chh-build', 'vendors', 'dates', 'home', 'chh', 'permits', 'staging-preview'])
     parser.add_argument('--chh-repo', type=Path, default=Path(os.environ.get('CHH_REPO', str(ROOT.parent / 'createhappinesshouse.com'))))
     args = parser.parse_args()
+    global summary
+    summary=Summary()
     destination = args.chh_repo.resolve()
     as_of = date.today().isoformat()
     if args.command == 'staging-preview':
@@ -436,37 +451,58 @@ def main():
         return
     targets = []
     if args.command in {'all', 'build-only', 'chh-site', 'chh-build'}:
+        summary.start('Pages CHH')
         check_destination(destination)
+        summary.stages['Pages CHH']='not run'
     if args.command in {'all','eol'}:
+        summary.stages['Orders']=take_counts()
+        summary.start('Backend')
         deploy_backend()
-        process_online_orders()  # Standalone builds still process unhandled approvals.
+        summary.stages['Backend']='website-only job' if os.getenv('GITHUB_ACTIONS')=='true' else 'active 100%'
+        counts=summary.stages['Orders']
+        os.environ.pop('EOL_COUNTS',None)
+        summary.start('Orders')
+        process_online_orders()
+        summary.stages['Orders']=counts
     if args.command in {'all', 'build-only', 'eol'}:
+        summary.start('Sheets')
         source=build_eol(as_of)
+        summary.stages['Sheets']='fresh Planning + Orders'
         targets.append((ROOT, 'eol'))
     if args.command in {'all', 'build-only', 'chh-site', 'chh-build'}:
+        summary.start('Pages CHH')
         build_standalone(destination, as_of)
         targets.append((destination, 'chh'))
     if args.command in {'build-only', 'chh-build'}:
         print('[OK] Build only: no staging, commits, or pushes')
         return
     failed = []
+    waiting = []
     pushed = []
     for repo,target in targets:
         try:
+            summary.start('Pages '+target.upper())
             publish(repo,target)
             pushed.append((repo,target))
         except (subprocess.SubprocessError,OSError,ValueError,RuntimeError) as exc:
             failed.append(target)
+            summary.stages['Pages '+target.upper()]='FAILED'
             print(f'[PAGES] {target} push failed: {exc}',file=sys.stderr)
     for repo,target in pushed:
         try:
             verify_pages(repo,target)
+            summary.stages['Pages '+target.upper()]='verified'
         except (subprocess.SubprocessError,OSError,ValueError,RuntimeError) as exc:
-            failed.append(target)
-            print(f'[PAGES] {target} verification failed: {exc}',file=sys.stderr)
+            (waiting if pending(exc) else failed).append(target)
+            summary.stages['Pages '+target.upper()]='PENDING' if pending(exc) else 'FAILED'
+            print(f'[PAGES] {target} verification: {exc}',file=sys.stderr)
+    if waiting and not failed:raise TimeoutError('Pages pending: '+', '.join(waiting))
     if not failed and args.command in ('all','eol'):
         try:
+            summary.start('Snapshot')
             publish_booking_snapshot(source)
+        except TimeoutError:
+            raise
         except PublicationError as exc:
             failed.append('publication follow-up')
             print('[NOTICES]',exc,file=sys.stderr)
@@ -476,10 +512,25 @@ def main():
     if failed:
         raise SystemExit('Publication failed for: ' + ', '.join(failed))
     if args.command == 'all':
+        summary.start('Sheets')
         sync_sitemap_sheet()
+        summary.stages['Sheets']='sources verified + sitemap synced'
+
+
+def cli():
+    overall='FAILED'
+    try:
+        main()
+        overall='SUCCESS'
+    except (RuntimeError,subprocess.SubprocessError,OSError) as exc:
+        if pending(exc):
+            overall='PENDING'
+            print('Resume with the normal command:',exc,file=sys.stderr)
+            raise SystemExit(75)
+        raise SystemExit(f'Build stopped: {exc}') from exc
+    finally:
+        if sys.argv[1:2]==['all']:summary.finish(overall)
 
 
 if __name__ == '__main__':
-    try:main()
-    except (RuntimeError,subprocess.SubprocessError,OSError) as exc:
-        raise SystemExit(f'Build stopped: {exc}') from exc
+    cli()

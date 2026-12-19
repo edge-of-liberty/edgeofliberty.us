@@ -277,6 +277,8 @@ def process(dry_run=False, report=None):
     warnings=list(dict.fromkeys(warnings))
     for warning in warnings:print(warning)
     print(f'Checked {len(relevant)} orders across GoDaddy/PayPal. Imported {len(new_ids)} orders / {len(new)} rows; enriched {len({i for i,c in updates}-set(new))} existing rows.')
+    from run_summary import count
+    count('mail',len(new_ids))
     report({'status':'complete','warnings':warnings,'updated_orders':list(dict.fromkeys(planned[i][2] for i in sorted({i for i,c in updates}-set(new)))), 'orders':[{'id':oid,'skus':list(dict.fromkeys(planned[i][41] for i in new if planned[i][2]==oid)),'needs_vendor_setup':False} for oid in new_ids]})
 
 

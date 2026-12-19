@@ -117,16 +117,16 @@ class ReviewTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'persistence not verified'):orders.save(order,review)
         with patch.object(orders,'bridge',side_effect=RuntimeError('write failed')):
             with self.assertRaisesRegex(RuntimeError,'write failed'):orders.save(order,review)
-    def test_remote_automatic_approval_persists_before_application(self):
+    def test_remote_explicit_approval_persists_before_application(self):
         order,row=fixture();planning=MagicMock();planning.read.return_value=[HEADERS,row]
         calls=[]
         def saved(order,review):calls.append('saved');return dict(review,version=1)
         with patch.object(orders,'finish_publication'),patch.object(orders,'bridge',return_value=[{'order':order,'review':None}]),patch.object(orders.sys.stdin,'isatty',return_value=True),patch.object(orders,'Planning',return_value=planning),patch('builtins.input',return_value='a') as prompt,patch.object(orders,'save',side_effect=saved),patch.object(orders,'apply_approval',side_effect=lambda *a:calls.append('applied')):
-            orders.review_orders();prompt.assert_not_called();self.assertEqual(calls,['saved','applied'])
+            orders.review_orders(approved_ids=[order["id"]]);prompt.assert_not_called();self.assertEqual(calls,['saved','applied'])
     def test_failed_approval_never_applies_or_reports_success(self):
         order,row=fixture();planning=MagicMock();planning.read.return_value=[HEADERS,row]
         with patch.object(orders,'finish_publication'),patch.object(orders,'bridge',return_value=[{'order':order,'review':None}]),patch.object(orders.sys.stdin,'isatty',return_value=True),patch.object(orders,'Planning',return_value=planning),patch('builtins.input',return_value='a'),patch.object(orders,'save',side_effect=RuntimeError('write failed')),patch.object(orders,'apply_approval') as apply:
-            with self.assertRaisesRegex(RuntimeError,'write failed'):orders.review_orders()
+            with self.assertRaisesRegex(RuntimeError,'write failed'):orders.review_orders(approved_ids=[order['id']])
             apply.assert_not_called()
     def test_planning_rejects_legacy_paid_cell_writes(self):
         planning=orders.Planning.__new__(orders.Planning)
