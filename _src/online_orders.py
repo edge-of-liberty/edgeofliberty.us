@@ -37,7 +37,7 @@ def record_history(order,review):
     if review.get('state')=='published':
         events.append('Published')
         notice=review.get('notices',{}).get('publication',{})
-        if notice.get('state')=='accepted':events.append('Publication email accepted')
+        if notice.get('state')=='accepted' and notice.get('messageId'):events.append('Publication email accepted')
         elif notice:events.append('Publication email unconfirmed')
     if not events:return
     from order_lock import sheets_order_lock
@@ -306,19 +306,56 @@ def publication_requested(snapshot_version):
             review.update(state='awaiting_publication',snapshotVersion=snapshot_version);save(item['order'],review)
     finish_publication()
 
+def marker_is_live(review):
+    response=subprocess.run(['curl','--max-time','15','-fsS',review['pageUrl']],capture_output=True,text=True)
+    return response.returncode==0 and '<!-- eol-approved:'+review['marker']+' -->' in response.stdout
+
 def finish_publication():
     for item in bridge('list'):
         review=item['review'];order=item['order']
         if not review:continue
-        if review.get('state')=='awaiting_publication':
-            response=subprocess.run(['curl','--max-time','15','-fsS',review['pageUrl']],capture_output=True,text=True)
-            if response.returncode or '<!-- eol-approved:'+review['marker']+' -->' not in response.stdout:
+        awaiting=review.get('state')=='awaiting_publication'
+        if awaiting:
+            if not marker_is_live(review):
+                record_history(order,review)
                 print('Page publication pending; final email retained for the next normal run.');continue
             review['state']='published';review=save(order,review)
-        if review.get('state')=='published' and not review.get('notices',{}).get('publication'):
-            review=bridge('send',id=order['id'],kind='publication')
-        if review.get('state')=='published':record_history(order,review)
+        if review.get('state')!='published':continue
+        # A prior interruption may have persisted publication without its history.
+        notice=review.get('notices',{}).get('publication')
+        if notice is None:
+            if not awaiting:
+                record_history(order,review)
+                # An interrupted run may have marked publication before sending.
+                if not review.get('marker'):raise RuntimeError('Missing publication marker; email withheld')
+                if not marker_is_live(review):
+                    print('Publication marker unavailable; final email retained.')
+                    continue
+            try:
+                review=bridge('send',id=order['id'],kind='publication')
+            except RuntimeError as exc:
+                raise RuntimeError('Publication email outcome uncertain for '+order['id']+'. Inspect the saved notice and SES before retrying.') from exc
+            notice=review.get('notices',{}).get('publication') or {}
+        record_history(order,review)
+        if notice.get('state')!='accepted' or not notice.get('messageId'):
+            raise RuntimeError('Publication email outcome uncertain for '+order['id']+'. Check SES before any resend. No automatic resend.')
+
+
+def main():
+    import argparse
+    parser=argparse.ArgumentParser(allow_abbrev=False)
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--stage-publication',action='store_true')
+    mode.add_argument('--publication-requested')
+    mode.add_argument('--dry-run',action='store_true')
+    mode.add_argument('--interactive',action='store_true')
+    args=parser.parse_args()
+    if args.stage_publication:return stage_publication()
+    if args.publication_requested is not None:
+        if not re.fullmatch('[0-9a-f]{64}',args.publication_requested):parser.error('Invalid snapshot version')
+        return publication_requested(args.publication_requested)
+    review_orders(args.dry_run,interactive=args.interactive)
 
 if __name__=='__main__':
-    try:review_orders('--dry-run' in sys.argv,interactive='--interactive' in sys.argv)
+    try:main()
     except Exception as error:print('Online order processing stopped: '+str(error),file=sys.stderr);raise SystemExit(1)

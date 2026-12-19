@@ -35,6 +35,21 @@ class BookingPublicationTests(unittest.TestCase):
   calls=[]
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);source=root/'website-planning.json';source.write_text('{}')
-   with patch.object(build,'ROOT',root),patch.object(build,'planning_snapshot',return_value=contextlib.nullcontext((source,'dual'))),patch.object(build,'build_legacy_links'),patch.object(build,'build_component',side_effect=lambda name,*a:calls.append(name)),patch.object(build,'prepare_booking_snapshot',side_effect=lambda csv:calls.append(csv.name)),patch.object(build,'tracked',return_value=set()),patch.object(build,'write_sitemap'),patch('online_orders.stage_publication'):
+   with patch.object(build,'ROOT',root),patch.object(build,'planning_snapshot',return_value=contextlib.nullcontext((source,'dual'))),patch.object(build,'build_legacy_links'),patch.object(build,'build_component',side_effect=lambda name,*a:calls.append(name)),patch.object(build,'prepare_booking_snapshot',side_effect=lambda csv:calls.append(csv.name)),patch.object(build,'tracked',return_value=set()),patch.object(build,'write_sitemap'),patch.object(build,'run_online_orders'):
     build.build_eol('2026-11-28')
    self.assertEqual(calls[-1],'booking-planning-2027.csv');self.assertLess(calls.index('vendors'),len(calls)-1)
+
+ def test_all_order_steps_use_native_sheets_interpreter(self):
+  python=str(build.ROOT/'.venv-sheets/bin/python')
+  with patch.object(build.sys,'platform','darwin'),patch.object(Path,'is_file',return_value=True),patch.object(build.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'1')),patch.object(build,'run') as call:
+   for args in [(),('--stage-publication',),('--publication-requested','a'*64)]:
+    build.run_online_orders(*args)
+    call.assert_called_with('/usr/bin/arch','-arm64',python,'-B',build.SRC/'online_orders.py',*args)
+   with patch.object(build.sys,'platform','linux'):
+    self.assertEqual(build.sheets_python(),[python])
+ def test_snapshot_success_survives_history_failure(self):
+  version='b'*64
+  with patch.object(build,'booking_repo'),patch.object(build,'git',return_value='commit'),patch.object(build,'run',return_value=subprocess.CompletedProcess([],0,'{"vendors":1,"version":"'+version+'"}')) as publish,patch.object(build,'run_online_orders',side_effect=subprocess.CalledProcessError(1,'history')) as follow:
+   with self.assertRaisesRegex(build.PublicationError,'Snapshot verified'):build.publish_booking_snapshot()
+   publish.assert_called_once()
+   follow.assert_called_once_with('--publication-requested',version)

@@ -150,7 +150,7 @@ class ReviewTests(unittest.TestCase):
             orders.finish_publication();self.assertEqual(bridge.call_count,1);request.assert_called_once()
     def test_publication_marker_required_before_final_mail(self):
         order,_=fixture();review={'state':'awaiting_publication','version':2,'marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
-        with patch.object(orders,'bridge',side_effect=[[{'order':order,'review':review}],{**review,'state':'published','version':3},{}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='<!-- eol-approved:abc -->')):
+        with patch.object(orders,'bridge',side_effect=[[{'order':order,'review':review}],{**review,'state':'published','version':3},{'state':'published','notices':{'publication':{'state':'accepted','messageId':'mock'}}}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='<!-- eol-approved:abc -->')):
             orders.finish_publication();self.assertEqual([c.args[0] for c in bridge.call_args_list],['list','save','send'])
 class RenameTests(unittest.TestCase):
     def test_multiple_renames_preserve_content_and_redirects_across_rebuilds(self):
@@ -202,7 +202,7 @@ class TemplateTests(unittest.TestCase):
 class HistoryTests(unittest.TestCase):
     def test_no_backfill_and_separate_publication_receipt(self):
         order,_=fixture()
-        review={'state':'published','pageUrl':'https://www.edgeofliberty.us/example/','notices':{'publication':{'state':'accepted'}}}
+        review={'state':'published','pageUrl':'https://www.edgeofliberty.us/example/','notices':{'publication':{'state':'accepted','messageId':'mock'}}}
         with patch.object(orders,'Planning') as factory:
             orders.record_history(order,review)
             factory.assert_not_called()
@@ -214,3 +214,43 @@ class HistoryTests(unittest.TestCase):
             request=api.batchUpdate.call_args.kwargs['body']['requests'][0]['appendCells']
             self.assertEqual(request['sheetId'],1970271219)
             self.assertEqual([r['values'][5]['userEnteredValue']['stringValue'] for r in request['rows']],['Published','Publication email accepted'])
+
+    def test_interrupted_transition_backfills_once_and_does_not_resend(self):
+        order,_=fixture();order['historyVersion']=1
+        review={'state':'awaiting_publication','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
+        rows=[['Event ID'],[order['id']+'/Approved']]
+        sends=[]
+        def bridge(action,**kwargs):
+            if action=='list':return [{'order':order,'review':copy.deepcopy(review)}]
+            self.assertEqual(action,'send');self.assertEqual(kwargs['kind'],'publication')
+            sends.append(action)
+            review['notices']={'publication':{'state':'accepted','messageId':'mock'}}
+            return copy.deepcopy(review)
+        def append(**kwargs):
+            for row in kwargs['body']['requests'][0]['appendCells']['rows']:
+                rows.append([row['values'][0]['userEnteredValue']['stringValue']])
+            return MagicMock()
+        live=MagicMock(returncode=0,stdout='<!-- eol-approved:abc -->')
+        with patch.object(orders,'bridge',side_effect=bridge),patch.object(orders,'Planning') as factory,patch('order_lock.sheets_order_lock'),patch.object(orders.subprocess,'run',return_value=live):
+            api=factory.return_value.client.spreadsheets.return_value
+            api.values.return_value.batchGetByDataFilter.return_value.execute.return_value={'valueRanges':[{'valueRange':{'values':rows}}]}
+            api.batchUpdate.side_effect=append
+            live.stdout='pending'
+            orders.publication_requested('b'*64)
+            self.assertFalse(sends)
+            # Simulate a successful persisted save followed by a process crash.
+            review['state']='published'
+            orders.finish_publication()
+            self.assertFalse(sends)
+            live.stdout='<!-- eol-approved:abc -->'
+            orders.finish_publication();orders.finish_publication()
+            self.assertEqual(sends,['send'])
+            self.assertEqual([r[0].split('/')[-1] for r in rows[1:]],['Approved','Published','Publication email accepted'])
+
+    def test_ambiguous_ses_state_never_retries(self):
+        order,_=fixture()
+        for notice in [{'state':'sending'},{'state':'accepted'}]:
+            review={'state':'published','notices':{'publication':notice}}
+            with patch.object(orders,'bridge',return_value=[{'order':order,'review':review}]) as bridge:
+                with self.assertRaisesRegex(RuntimeError,'uncertain'):orders.finish_publication()
+                bridge.assert_called_once_with('list')

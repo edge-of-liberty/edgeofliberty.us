@@ -222,14 +222,14 @@ class BuildIntegrationTests(unittest.TestCase):
         def snapshot():
             acquisitions.append(True)
             yield Path('/local/fresh.csv'), '2026'
-        with patch.object(site_build, 'planning_snapshot', snapshot), patch.object(site_build, 'build_component') as component, patch.object(site_build, 'tracked', return_value=set()), patch.object(site_build, 'write_sitemap'):
+        with patch.object(site_build, 'build_legacy_links'), patch('vendor_identity.redirects'), patch.object(site_build, 'prepare_booking_snapshot'), patch.object(site_build, 'run_online_orders'), patch.object(site_build, 'planning_snapshot', snapshot), patch.object(site_build, 'build_component') as component, patch.object(site_build, 'tracked', return_value=set()), patch.object(site_build, 'write_sitemap'):
             site_build.build_eol('2026-09-18')
         self.assertEqual(len(acquisitions), 1)
         self.assertEqual([c.args[0] for c in component.call_args_list], ['vendors', 'dates', 'home', 'chh', 'permits'])
         self.assertTrue(all(c.args[2:] == (Path('/local/fresh.csv'), '2026') for c in component.call_args_list))
 
     def test_retrieval_failure_prevents_generation_and_publication(self):
-        with patch.object(sys, 'argv', ['site_build.py', 'all']), patch.object(site_build, 'check_destination'), patch.object(site_build, 'planning_snapshot', side_effect=RuntimeError('Authentication unavailable')), patch.object(site_build, 'build_component') as component, patch.object(site_build, 'build_standalone') as standalone, patch.object(site_build, 'publish') as publish:
+        with patch.object(sys, 'argv', ['site_build.py', 'all']), patch.object(site_build, 'process_online_orders'), patch.object(site_build, 'build_legacy_links'), patch.object(site_build, 'check_destination'), patch.object(site_build, 'planning_snapshot', side_effect=RuntimeError('Authentication unavailable')), patch.object(site_build, 'build_component') as component, patch.object(site_build, 'build_standalone') as standalone, patch.object(site_build, 'publish') as publish:
             with self.assertRaises(RuntimeError):
                 site_build.main()
         component.assert_not_called()

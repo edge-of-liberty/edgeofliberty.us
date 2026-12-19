@@ -65,9 +65,7 @@ def write_sitemap(output, urls, jekyll=False):
     output.write_text(text + '</urlset>\n')
 
 
-@contextmanager
-def planning_snapshot():
-    """One fresh, validated, invocation-specific CSV; never fall back to old data."""
+def sheets_python():
     python = ROOT / '.venv-sheets/bin/python'
     if not python.is_file():
         raise RuntimeError('Sheets environment missing. Create .venv-sheets and install _src/requirements-sheets.txt; see README.md.')
@@ -79,6 +77,13 @@ def planning_snapshot():
                              capture_output=True, text=True)
         if arm.returncode == 0 and arm.stdout.strip() == '1':
             python_command = ['/usr/bin/arch', '-arm64', str(python)]
+    return python_command
+
+
+@contextmanager
+def planning_snapshot():
+    """One fresh, validated, invocation-specific CSV; never fall back to old data."""
+    python_command = sheets_python()
     local = ROOT / '_local/google-sheets'
     local.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.TemporaryDirectory(prefix='build-', dir=local) as temp:
@@ -123,8 +128,7 @@ def build_eol(as_of):
         prepare_booking_snapshot(snapshot.with_name('booking-planning-2027.csv'))
     from vendor_identity import redirects
     redirects(ROOT)
-    from online_orders import stage_publication
-    stage_publication(ROOT)
+    run_online_orders('--stage-publication')
     # Preserve existing public routes and add every generated nested CHH page.
     paths = {p for p in tracked(ROOT) if p.endswith('.html') and not p.startswith(('_', '.'))}
     paths.update(p.relative_to(ROOT).as_posix() for p in (ROOT / 'chh').glob('*/index.html'))
@@ -333,26 +337,27 @@ def publish_booking_snapshot():
         '--snapshot',repo/'services/booking/private/eol-vendors.json',
         '--website-commit',git(ROOT,'rev-parse','HEAD').strip(),cwd=repo,capture=True)
     result=json.loads(receipt.stdout)
-    from online_orders import publication_requested
-    publication_requested(result['version'])
     print(f"[OK] Booking snapshot published and read-back verified: {result['version'][:12]} ({result['vendors']} vendors); no Lambda redeployment")
+    try:
+        run_online_orders('--publication-requested',result['version'])
+    except (subprocess.CalledProcessError,OSError,RuntimeError) as exc:
+        raise PublicationError('Snapshot verified. Publication follow-up interrupted. Check saved status before retrying.') from exc
+
+
+class PublicationError(RuntimeError):
+    pass
 
 
 def sync_sitemap_sheet():
-    python = ROOT / '.venv-sheets/bin/python'
-    command = [str(python)]
-    if sys.platform == 'darwin':
-        arm = subprocess.run(['/usr/sbin/sysctl', '-n', 'hw.optional.arm64'], capture_output=True, text=True)
-        if arm.returncode == 0 and arm.stdout.strip() == '1':
-            command = ['/usr/bin/arch', '-arm64', str(python)]
-    run(*command, SRC / 'sync_sitemap_sheet.py', '--write')
+    run(*sheets_python(), SRC / 'sync_sitemap_sheet.py', '--write')
+
+
+def run_online_orders(*args):
+    run(*sheets_python(), '-B', SRC / 'online_orders.py', *args)
 
 
 def process_online_orders():
-    # Running the publishing build is organizer approval; no terminal required.
-    command=[str(ROOT/'.venv-sheets/bin/python'),'-B',str(SRC/'online_orders.py')]
-    if sys.platform=='darwin':command=['/usr/bin/arch','-arm64',*command]
-    run(*command)
+    run_online_orders()
 
 
 def main():
@@ -394,6 +399,9 @@ def main():
                 print('[OK] Website push succeeded; GitHub Pages publication requested (not polled)')
                 try:
                     publish_booking_snapshot()
+                except PublicationError as exc:
+                    failed.append('publication follow-up')
+                    print('[ERROR]',exc,file=sys.stderr)
                 except (subprocess.CalledProcessError,ValueError,OSError,RuntimeError) as exc:
                     failed.append('booking snapshot')
                     print('[ERROR] Website pushed, but booking snapshot publication FAILED. Run the normal build again after resolving AWS login/permissions. '+str(exc),file=sys.stderr)
