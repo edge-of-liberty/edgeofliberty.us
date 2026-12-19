@@ -32,11 +32,14 @@ def save(order,review):
 
 def record_history(order,review):
     if order.get('historyVersion')!=1:return
+    # Legacy rows have no durable receipt. Absence is not evidence of a failed write.
+    start=review.get('historyFrom')
+    if start not in ('Approved','Published','Notice'):return
     events=[]
-    if review.get('state') in ('approved','applied','awaiting_publication','published'):
+    if start=='Approved' and review.get('state') in ('approved','applied','awaiting_publication','published'):
         events.append('Approved')
     if review.get('state')=='published':
-        events.append('Published')
+        if start!='Notice':events.append('Published')
         notice=review.get('notices',{}).get('publication',{})
         if notice.get('state')=='accepted' and notice.get('messageId'):events.append('Publication email accepted')
         elif notice:events.append('Publication email unconfirmed')
@@ -57,20 +60,34 @@ def append_history(order,review,events,check):
     seen=event_ids()
     if any(seen.count(key)>1 for key in expected):
         raise RuntimeError('Duplicate submission history events for '+order['id']+'. Review before continuing.')
+    if expected.issubset(seen):return
+    # Sheet-level metadata survives deletion of individual rows. Store only a
+    # digest, atomically with the append, under the existing Sheets writer lock.
+    def receipt(key):return hashlib.sha256(key.encode()).hexdigest()[:32]
+    metadata_key='eol.history'
+    lookup={'metadataKey':metadata_key,'metadataLocation':{'sheetId':sheet},'locationMatchingStrategy':'EXACT_LOCATION'}
+    result=api.developerMetadata().search(spreadsheetId=p.book,body={'dataFilters':[{'developerMetadataLookup':lookup}]}).execute(num_retries=0)
+    written={item['developerMetadata']['metadataValue'] for item in result.get('matchedDeveloperMetadata',[])}
     from datetime import timezone
     pending=[]
+    receipts=[]
+    appended=set()
     for event in events:
         key=order['id']+'/'+event
-        if key in seen:continue
+        if key in seen or receipt(key) in written:continue
+        appended.add(key)
+        receipts.append({'createDeveloperMetadata':{'developerMetadata':{
+            'metadataKey':metadata_key,'metadataValue':receipt(key),
+            'location':{'sheetId':sheet},'visibility':'DOCUMENT'}}})
         values=[key,datetime.now(timezone.utc).isoformat(),order['id'],order['customer']['name'],order.get('kind','booking'),event,
                 ', '.join(order['quote']['dates']),str(order['quote']['amountMinor']/100),review.get('pageUrl','') if event!='Approved' else '',
                 'vendor' if event.startswith('Publication email') else '']
         pending.append({'values':[{'userEnteredValue':{'stringValue':v}} for v in values]})
     if not pending:return
     check()
-    api.batchUpdate(spreadsheetId=p.book,body={'requests':[{'appendCells':{'sheetId':sheet,'rows':pending,'fields':'userEnteredValue'}}]}).execute(num_retries=0)
+    api.batchUpdate(spreadsheetId=p.book,body={'requests':[{'appendCells':{'sheetId':sheet,'rows':pending,'fields':'userEnteredValue'}},*receipts]}).execute(num_retries=0)
     recorded=event_ids()
-    if any(recorded.count(key)!=1 for key in expected):
+    if any(recorded.count(key)!=1 for key in appended):
         raise RuntimeError('Submission history write not verified for '+order['id']+'. Retry publication reconciliation without resending.')
 
 def col(index):
@@ -285,7 +302,7 @@ def review_orders(dry_run=False,interactive=False):
                 print('NOT APPROVED: order remains pending; no order or profile changes were written.')
                 continue
             if choice!='a':raise RuntimeError('Unrecognized review choice; nothing approved. Build stopped.')
-            review=save(order,dict(state='approved',plan=plan,businessName=plan['businessName'],pageUrl='https://www.edgeofliberty.us/'+plan['slug']+'/'))
+            review=save(order,dict(state='approved',historyFrom='Approved',plan=plan,businessName=plan['businessName'],pageUrl='https://www.edgeofliberty.us/'+plan['slug']+'/'))
         apply_approval(order,review,planning or Planning())
 
 def apply_approval(order,review,planning):
@@ -347,6 +364,8 @@ def finish_publication():
             if not marker_is_live(review):
                 record_history(order,review)
                 print('Page publication pending; final email retained for the next normal run.');continue
+            # For pre-upgrade in-flight reviews only record transitions from here on.
+            review.setdefault('historyFrom','Published')
             review['state']='published';review=save(order,review)
         if review.get('state')!='published':continue
         # A prior interruption may have persisted publication without its history.
@@ -359,6 +378,9 @@ def finish_publication():
                 if not marker_is_live(review):
                     print('Publication marker unavailable; final email retained.')
                     continue
+            if order.get('historyVersion')==1 and not review.get('historyFrom'):
+                review['historyFrom']='Notice'
+                review=save(order,review)
             try:
                 review=bridge('send',id=order['id'],kind='publication')
             except RuntimeError as exc:

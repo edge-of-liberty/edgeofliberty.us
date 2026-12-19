@@ -179,7 +179,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(calls,['approved','apply','applied'])
         self.assertEqual(planning.apply.call_args.args[0]['updates'],[])
     def test_delayed_publication_retains_email_without_polling(self):
-        order,_=fixture();review={'state':'awaiting_publication','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
+        order,_=fixture();review={'state':'awaiting_publication','historyFrom':'Approved','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
         with patch.object(orders,'bridge',return_value=[{'order':order,'review':review}]) as bridge,patch.object(orders.subprocess,'run',return_value=MagicMock(returncode=0,stdout='old content')) as request:
             orders.finish_publication();self.assertEqual(bridge.call_count,1);request.assert_called_once()
     def test_publication_marker_required_before_final_mail(self):
@@ -253,7 +253,7 @@ class HistoryTests(unittest.TestCase):
 
     def test_interrupted_transition_backfills_once_and_does_not_resend(self):
         order,_=fixture();order['historyVersion']=1
-        review={'state':'awaiting_publication','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
+        review={'state':'awaiting_publication','historyFrom':'Approved','marker':'abc','pageUrl':'https://www.edgeofliberty.us/original/'}
         rows=[['Event ID'],[order['id']+'/Approved']]
         sends=[]
         def bridge(action,**kwargs):
@@ -321,3 +321,47 @@ class HistoryTests(unittest.TestCase):
             orders.finish_publication()
             self.assertEqual(sends,['send'])
             self.assertEqual([row[0].split('/')[-1] for row in rows[1:]],['Approved','Published','Publication email accepted'])
+
+class DeletedHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.order,_=fixture()
+        self.order.update(historyVersion=1,id='c4b5c702cfd3fbfbfe83bd63541e910f26d2985af16eb617')
+        self.review={'state':'published','notices':{'publication':{'state':'accepted','messageId':'fixture'}}}
+
+    def test_completed_legacy_booking_is_never_reconstructed_or_resent(self):
+        with patch.object(orders,'bridge',return_value=[{'order':self.order,'review':self.review}]) as bridge,patch.object(orders,'Planning') as planning:
+            for _ in range(3):orders.finish_publication()
+            self.assertEqual([c.args for c in bridge.call_args_list],[('list',)]*3)
+            planning.assert_not_called()
+
+    def test_atomic_receipts_survive_partial_then_complete_deletion_and_failed_retry(self):
+        self.review['historyFrom']='Approved'
+        rows=[['Event ID']]
+        receipts=[]
+        def append(**kwargs):
+            batch=kwargs['body']['requests']
+            additions=batch[0]['appendCells']['rows']
+            self.assertEqual(len(batch)-1,len(additions))
+            for item in batch[1:]:
+                metadata=item['createDeveloperMetadata']['developerMetadata']
+                self.assertEqual(metadata['location'],{'sheetId':1970271219})
+                receipts.append({'developerMetadata':metadata})
+            rows.extend([[r['values'][0]['userEnteredValue']['stringValue']] for r in additions])
+            return MagicMock()
+        with patch.object(orders,'bridge',return_value=[{'order':self.order,'review':self.review}]) as bridge,patch.object(orders,'Planning') as factory,patch('order_lock.sheets_order_lock'):
+            api=factory.return_value.client.spreadsheets.return_value
+            api.values.return_value.batchGetByDataFilter.return_value.execute.return_value={'valueRanges':[{'valueRange':{'values':rows}}]}
+            api.developerMetadata.return_value.search.return_value.execute.return_value={'matchedDeveloperMetadata':receipts}
+            api.batchUpdate.side_effect=RuntimeError('interrupted before commit')
+            with self.assertRaisesRegex(RuntimeError,'interrupted'):orders.finish_publication()
+            api.batchUpdate.side_effect=append
+            orders.finish_publication()
+            self.assertEqual(len(rows),4)
+            del rows[1]
+            orders.finish_publication()
+            self.assertEqual(len(rows),3)
+            del rows[1:]
+            for _ in range(3):orders.finish_publication()
+            self.assertEqual(rows,[['Event ID']])
+            self.assertEqual(api.batchUpdate.call_count,2)
+            self.assertTrue(all(c.args==('list',) for c in bridge.call_args_list))
