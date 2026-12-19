@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../../booktest/validation.js',import.meta.url),'utf8');
-const {vendorLink,requiredProfileFields,validateProfile,validateEmail,validateCode,showErrors}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {setupErrors,vendorLink,requiredProfileFields,validateProfile,validateEmail,validateCode,showErrors}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const base={name:'Fixture Crafts',contactName:'Contact',phone:'555-0100',shortDescription:'Handmade textiles'};
 test('new registrations require contact details and the short description',()=>{
  assert.deepEqual(requiredProfileFields(false),['name','contactName','phone','shortDescription']);
@@ -59,4 +59,31 @@ test('public links accept handles, platform paths and existing URLs, rejecting a
  assert.equal(vendorLink('unsupported','@shop'),null);
  const url='https://www.instagram.com/Shop/?ref=site';assert.equal(vendorLink('instagram',url),url);
  for(const value of ['not a handle','//example.com','javascript:alert(1)','a/b','https://bad','@'])assert.ok(validateProfile({...base,instagram:value}).instagram);
+});
+test('leaving a social field expands handles, preserves invalid text and allows corrections without refocusing',()=>{
+ const original=globalThis.document;
+ globalThis.document={createElement:()=>({setAttribute(){}})};
+ try{
+  for(const [name,value,expected] of [
+   ['facebook','shop','https://www.facebook.com/shop'],
+   ['instagram','@shop','https://www.instagram.com/shop/'],
+   ['youtube','@shop','https://www.youtube.com/@shop'],
+   ['tiktok','shop','https://www.tiktok.com/@shop'],
+   ['website','shop','shop'],['store','shop','shop']
+  ]){
+   const listeners={},attrs={};
+   const field={name,value,closest:()=>null,after:e=>field.error=e,getAttribute:()=>null,
+    setAttribute:(k,v)=>attrs[k]=v,removeAttribute:k=>delete attrs[k],addEventListener:(k,fn)=>listeners[k]=fn};
+   setupErrors({id:'registration-form',querySelectorAll:()=>[field]});
+   listeners.blur?.();assert.equal(field.value,expected);
+   if(name==='website'||name==='store'){assert.equal(listeners.blur,undefined);continue;}
+   listeners.blur();assert.equal(field.value,expected);
+   field.value='bad input';listeners.blur();
+   assert.equal(field.value,'bad input');assert.equal(attrs['aria-invalid'],'true');
+   assert.equal(field.error.hidden,false);assert.match(field.error.textContent,/@handle/);
+   field.value=value;listeners.input();listeners.blur();
+   assert.equal(field.value,expected);assert.ok(field.error.hidden);assert.equal(attrs['aria-invalid'],undefined);
+   field.value='';listeners.blur();assert.equal(field.value,'');assert.ok(field.error.hidden);
+  }
+ }finally{globalThis.document=original;}
 });

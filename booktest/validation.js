@@ -11,7 +11,7 @@ export function validateProfile(values,{returning=false,editing=true}={}){
  for(const [key,max] of Object.entries(profileLimits)){
   const value=values[key]??'';
   if(typeof value!=='string'||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))errors[key]='Remove unsupported control characters.';
-  else if(Object.hasOwn(linkPlatforms,key)&&vendorLink(key,value)===null)errors[key]=key==='youtube'?'Enter your YouTube @handle or full channel URL.':'Enter a username, @handle or complete profile URL.';
+  else if(Object.hasOwn(linkPlatforms,key)&&vendorLink(key,value)===null)errors[key]=linkHint(key);
   else if(max!==null&&value.length>max)errors[key]=`Use no more than ${max} characters.`;
  }
  if(/[\r\n]/.test(String(values.contactName??'').trim()))errors.contactName='Enter the contact name on one line.';
@@ -21,6 +21,9 @@ export function validateProfile(values,{returning=false,editing=true}={}){
 }
 export function validateEmail(value){return typeof value==='string'&&value.length<=254&&emailPattern.test(value.trim())?'':'Enter a valid email address, such as name@example.com.';}
 export function validateCode(value){return /^\d{6}$/.test(value||'')?'':'Enter the six-digit code from your email.';}
+function linkHint(key){
+ return key==='youtube'?'Enter your YouTube @handle or full channel URL.':'Enter a username, @handle or complete profile URL.';
+}
 export function setupErrors(form){
  form.noValidate=true;
  for(const field of form.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea')){
@@ -29,7 +32,19 @@ export function setupErrors(form){
   const error=document.createElement('p');error.id=id;error.className='field-error';error.hidden=true;error.setAttribute('aria-live','polite');
   (field.closest('label')||field).after(error);
   field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),id].filter(Boolean).join(' '));
-  field.addEventListener('input',()=>{error.hidden=true;error.textContent='';field.removeAttribute('aria-invalid');});
+  const clear=()=>{error.hidden=true;error.textContent='';field.removeAttribute('aria-invalid');};
+  field.addEventListener('input',clear);
+  if(Object.hasOwn(linkPlatforms,field.name))field.addEventListener('blur',()=>{
+   const url=vendorLink(field.name,field.value);
+   if(url===null){
+    error.textContent=linkHint(field.name);
+    error.hidden=false;
+    field.setAttribute('aria-invalid','true');
+    return;
+   }
+   clear();
+   if(url!==field.value)field.value=url;
+  });
  }
 }
 export function showErrors(form,errors){
