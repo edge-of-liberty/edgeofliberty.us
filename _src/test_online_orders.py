@@ -15,7 +15,7 @@ def fixture():
     return order,row
 class ReviewTests(unittest.TestCase):
     def test_new_vendor_plan_uses_verified_email_and_no_legacy_records(self):
-        order,_=fixture();order.update(returning=False,review='new')
+        order,_=fixture();order.update(returning=False,review='new',participated='no')
         plan=orders.make_plan(order,HEADERS,[],[])
         self.assertTrue(plan['new']);self.assertEqual(plan['row'],10)
         values={u['header']:u['after'] for u in plan['updates']}
@@ -189,3 +189,12 @@ class PreimportTests(unittest.TestCase):
                 line[col]=old
             source[4].append(line.copy());source[4][-1][2]='manual';source[4][-1][52]='other';source[4][-1][41]=270530
             with self.assertRaisesRegex(RuntimeError,'Another order'):importer.already_paid(None,order)
+
+class TemplateTests(unittest.TestCase):
+    def test_template_and_email_gate(self):
+        self.assertEqual(orders.template_row([HEADERS,['Some vendor'],['zzCOMPANY NAME']]),10)
+        with self.assertRaises(RuntimeError):orders.template_row([HEADERS,['Some vendor']])
+        order,row=fixture();order.update(returning=False,review='new',participated='yes')
+        with self.assertRaises(RuntimeError):orders.make_plan(order,HEADERS,[],[])
+        order['participated']='no'
+        self.assertFalse(orders.make_plan(order,HEADERS,[row],[row])['new'])

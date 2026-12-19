@@ -36,6 +36,12 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
     <button>Verify email</button>
     <p id="verification-status" role="status"></p>
   </form>
+  <section hidden id="participation">
+    <h2 tabindex="-1" id="prior-question">Have you participated in The Edge of Liberty Craft Fair before?</h2>
+    <button type="button" id="prior-no">No, I’m new</button>
+    <button type="button" id="prior-yes">Yes, I’ve participated</button>
+    <p hidden id="prior-help" role="status">Please <a href="mailto:craft-fairs@edgeofliberty.us">contact the organizer</a> to verify ownership and connect your previous registration. Please wait for confirmation before booking.</p>
+  </section>
   <form id="registration-form" hidden>
     <h2 id="welcome" tabindex="-1" style="scroll-margin-top:6rem">Tell us about your business</h2>
     <section class="booking-status" aria-label="Your booking status">
@@ -89,7 +95,7 @@ description: "Register your business for Edge of Liberty's 2027 craft fair seaso
       <legend>Choose your dates <span class="field-requirement">Required for a purchase</span></legend>
       <p class="field-help">Choose a season pass or at least one available date.</p>
       <p id="dates-error" class="field-error" role="alert" hidden></p>
-      <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass <span class="field-requirement">Optional alternative to individual dates</span></label>
+      <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass <strong id="pass-price"></strong> <span class="field-requirement">Optional alternative to individual dates</span></label>
       <div id="dates" class="date-grid"></div>
     </fieldset>
     <fieldset id="internal-test" hidden>

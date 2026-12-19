@@ -37,7 +37,7 @@ test('inline errors mark and focus the relevant field without losing its value',
 test('visible profile labels identify requirements and keep optional content together',()=>{
  const html=readFileSync(new URL('../../booktest/index.html',import.meta.url),'utf8');
  for(const text of ['Business name','Contact name','Contact phone','Short description'])assert.ok(html.includes(text+' <span class="field-requirement">Required</span>'));
- for(const text of ['About the vendor','Products and services','Website','Public contact email'])assert.ok(html.includes(text+' <span class="field-requirement">Optional</span>'));
+ for(const text of ['About the vendor','Products and services','Website','Public Email Address'])assert.ok(html.includes(text+' <span class="field-requirement">Optional</span>'));
  assert.match(html,/Registration information/);assert.match(html,/Your vendor page/);assert.match(html,/id="saved-information"/);
 });
 

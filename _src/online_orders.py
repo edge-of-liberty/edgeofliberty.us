@@ -47,6 +47,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     matches=[i for i,r in enumerate(rows) if str(cell(r,idx['order email'])).strip().casefold()==email]
     if len(matches)>1:raise RuntimeError('Order Email matches multiple vendors; resolve identity before approval')
     new=not matches
+    if new and order.get('participated')!='no':raise RuntimeError('New vendor confirmation required before creating a Planning record')
     if new and order.get('returning'):raise RuntimeError('Established vendor record missing; do not create a duplicate')
     row_index=matches[0] if matches else len(rows)
     row=rows[row_index] if not new else []
@@ -55,7 +56,11 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     if old_slug and not PATTERN.fullmatch(old_slug):raise RuntimeError('Existing slug is invalid')
     identity_readonly=not new and any(str(cell(raw,idx[h])).startswith('=') for h in ('Company','slug'))
     proposed=customer['name'] if order['review']!='good' and not identity_readonly else str(cell(row,idx['Company']))
+    previous_name=(order.get('previousProfile') or {}).get('name')
+    if not new and previous_name and proposed!=cell(row,idx['Company']) and previous_name!=cell(row,idx['Company']):
+        raise RuntimeError('Organizer changed Company after submission; review before applying')
     new_slug=slugify(proposed) if new or proposed!=cell(row,idx['Company']) else old_slug
+    if new and any(str(cell(r,idx['Company'])).strip().casefold()==proposed.strip().casefold() for r in rows):raise RuntimeError('Business already exists; verify identity before creating a row')
     if not new_slug or (new_slug!=old_slug and ((Path(root)/new_slug).exists() or new_slug in aliases_load(root))):raise RuntimeError('Proposed vendor URL conflicts with an existing page')
     other=[str(cell(r,idx['slug'])) for i,r in enumerate(rows) if i!=row_index]
     if new_slug in other:raise RuntimeError('Proposed vendor URL already belongs to another vendor')
@@ -66,13 +71,20 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
         if before!=value:updates.append({'column':column,'header':header,'before':before,'after':value})
     if new:put('order email',customer['email'])
     if order['review']!='good':
-        for key,header in FIELDS.items():put(header,customer.get(key,''))
-        put('slug',new_slug)
+        for key,header in FIELDS.items():
+            value=customer.get(key,'')
+            previous=order.get('previousProfile') or {}
+            if not new and key in previous:
+                if value==previous[key]:continue
+                if str(cell(row,idx[header])).strip() not in (str(previous[key]).strip(),str(value).strip()):
+                    raise RuntimeError('Organizer changed '+header+' after submission; review before applying')
+            put(header,value)
+        if not new:put('slug',new_slug)
     if order.get('kind')!='page_change':
         own_pass=imported and order['quote']['annual'] and cell(row,idx['Season Pass'])=='Paid'
         if cell(row,idx['Season Pass']) and not own_pass:raise RuntimeError('Season pass already occupied; no duplicate purchase')
         if order['quote']['annual']:
-            source=raw if not new else (formulas[0] if formulas else [])
+            source=raw if not new else formulas[template_row([headers,*formulas])-9]
             if not str(cell(source,idx['Season Pass'])).startswith('='):raise RuntimeError('Season Pass lookup formula missing; no Planning cells will be overwritten')
             if not own_pass and any(cell(row,i) for h,i in idx.items() if re.fullmatch('[A-Za-z]{3}-[0-9]{1,2}',h)):raise RuntimeError('Existing dates make vendor ineligible for a season pass')
     if order.get('kind')!='page_change':
@@ -85,6 +97,10 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
             source=Path(root)/(old_slug or new_slug)/filename
             before=source.read_text() if source.exists() else None
             after=customer.get(key,'')
+            previous=order.get('previousProfile') or {}
+            if not new and key in previous:
+                if previous[key]==after:continue
+                if (before or '') not in (previous[key],after):raise RuntimeError('Page text changed since submission; review before applying')
             if before!=after:files.append({'filename':filename,'before':before,'after':after})
     return dict(schemaVersion=2,row=row_index+10,orderEmail=customer['email'],emailColumn=idx['order email'],new=new,oldSlug=old_slug,slug=new_slug,businessName=proposed,updates=updates,files=files)
 
@@ -111,6 +127,11 @@ def protect_profile_plan(plan,headers,row,raw):
     if removed:result['readOnlyFields']=sorted(set(plan.get('readOnlyFields',[])+removed))
     return result
 
+def template_row(data):
+    found=[i+8 for i,r in enumerate(data) if str(cell(r,0)).strip().casefold()=='zzcompany name']
+    if len(found)!=1:raise RuntimeError('Expected exactly one zzCOMPANY NAME formula template')
+    return found[0]
+
 class Planning:
     def __init__(self):
         from order_email_review import clients
@@ -131,13 +152,17 @@ class Planning:
             props=self.client.spreadsheets().get(spreadsheetId=self.book,fields='sheets(properties)').execute(num_retries=0)['sheets']
             prop=next(x['properties'] for x in props if x['properties']['sheetId']==SID)
             if row>prop['gridProperties']['rowCount']:requests.append({'appendDimension':{'sheetId':SID,'dimension':'ROWS','length':row-prop['gridProperties']['rowCount']}})
-            # Copy formulas only, one formula cell at a time; never vendor values.
-            for i,value in enumerate(data[1]):
+            source=template_row(data)
+            if any(str(cell(r,plan['emailColumn'])).strip().casefold()==plan['orderEmail'].casefold() for r in self.read()[1:]):
+                raise RuntimeError('Vendor already present; refresh before creating a row')
+            requests.append({'copyPaste':{'source':{'sheetId':SID,'startRowIndex':source,'endRowIndex':source+1,'startColumnIndex':0,'endColumnIndex':len(data[0])},'destination':{'sheetId':SID,'startRowIndex':row-1,'endRowIndex':row,'startColumnIndex':0,'endColumnIndex':len(data[0])},'pasteType':'PASTE_FORMAT'}})
+            for i,value in enumerate(data[source-8]):
                 if isinstance(value,str) and value.startswith('=') and i not in {u['column'] for u in plan['updates']}:
-                    requests.append({'copyPaste':{'source':{'sheetId':SID,'startRowIndex':9,'endRowIndex':10,'startColumnIndex':i,'endColumnIndex':i+1},'destination':{'sheetId':SID,'startRowIndex':row-1,'endRowIndex':row,'startColumnIndex':i,'endColumnIndex':i+1},'pasteType':'PASTE_FORMULA'}})
+                    requests.append({'copyPaste':{'source':{'sheetId':SID,'startRowIndex':source,'endRowIndex':source+1,'startColumnIndex':i,'endColumnIndex':i+1},'destination':{'sheetId':SID,'startRowIndex':row-1,'endRowIndex':row,'startColumnIndex':i,'endColumnIndex':i+1},'pasteType':'PASTE_FORMULA'}})
         for item in plan['updates']:
             if cell(existing,item['column'])==item['after']:continue
             requests.append({'updateCells':{'start':{'sheetId':SID,'rowIndex':row-1,'columnIndex':item['column']},'rows':[{'values':[{'userEnteredValue':{'stringValue':item['after']}}]}],'fields':'userEnteredValue'}})
+        if requests and self.read('FORMULA')!=data:raise RuntimeError('Planning changed during review; refresh before writing')
         if requests:self.client.spreadsheets().batchUpdate(spreadsheetId=self.book,body={'requests':requests}).execute(num_retries=0)
         after=self.read('FORMULA');actual=after[row-9]
         if any(cell(actual,u['column'])!=u['after'] for u in plan['updates']):raise RuntimeError('Spreadsheet write not verified; resume review before building')
@@ -175,7 +200,9 @@ def review_orders(dry_run=False,interactive=False):
         if not review:
             planning=planning or Planning();formatted=planning.read();raw=planning.read('FORMULA')
             from approved_orders import already_paid
-            plan=make_plan(order,formatted[0],formatted[1:],raw[1:],imported=already_paid(planning,order))
+            imported=already_paid(planning,order)
+            if order.get('captureId') and not imported:raise RuntimeError('Payment absent from DOWNLOAD orders; no historical order will be recreated')
+            plan=make_plan(order,formatted[0],formatted[1:],raw[1:],imported=imported)
             print('Vendor page:',plan['oldSlug'],'→',plan['slug'])
             if order.get('kind')!='page_change':print('DOWNLOAD orders: one Paid line per requested date, keyed by this order ID, date SKU and verified Order Email. Planning formulas remain unchanged.')
             for change in plan['updates']+plan['files']:print(f"{change.get('header',change.get('filename'))}:\n  Previous: {change['before']}\n  Proposed: {change['after']}")
@@ -197,6 +224,9 @@ def review_orders(dry_run=False,interactive=False):
 
 def apply_approval(order,review,planning):
         if review['plan'].get('schemaVersion')!=2:raise RuntimeError('Legacy approval plan requires explicit recovery; no spreadsheet writes attempted')
+        if order.get('captureId'):
+            from approved_orders import already_paid
+            if not already_paid(planning,order):raise RuntimeError('Order missing from live sheet; publication stopped')
         before_formulas=planning.read('FORMULA')
         if not review['plan']['new']:
             formatted=planning.read();row=review['plan']['row']-9
@@ -204,8 +234,7 @@ def apply_approval(order,review,planning):
             if safe_plan!=review['plan']:
                 review=save(order,{**review,'plan':safe_plan,'businessName':safe_plan['businessName'],'pageUrl':'https://www.edgeofliberty.us/'+safe_plan['slug']+'/'})
         planning.apply(review['plan']);apply_files(review['plan'])
-        from approved_orders import apply as import_approved
-        import_approved(planning,order)
+
         after_formulas=planning.read('FORMULA')
         for i,row in enumerate(before_formulas):
             for c,value in enumerate(row):

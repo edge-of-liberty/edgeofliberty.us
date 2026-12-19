@@ -20,7 +20,7 @@ sandboxKey.value=sessionStorage.getItem('eol-sandbox-key')||'';
 sandboxKey.oninput=()=>sessionStorage.setItem('eol-sandbox-key',sandboxKey.value);
 $('clear-sandbox').onclick=()=>{sessionStorage.removeItem('eol-sandbox-key');sessionStorage.removeItem(storageKey);location.assign('/booktest/');};
 const save=()=>sessionStorage.setItem(storageKey,JSON.stringify({token,registration}));
-const messages={vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'Current planning information is unavailable. No payment has been taken.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'Registration is restricted to invited email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. We will check the existing payment automatically.',test_not_authorized:'Authorization was not accepted.'};
+const messages={vendor_identity_requires_review:'Contact the organizer to verify your registration before booking.',vendor_booking_disabled:'Registration is not open yet. Please check back later.',verification_required:'Your verification expired. Please verify your email again.',invalid_code:'The code is incorrect or expired. Please check your email.',too_many_requests:'Too many attempts. Please try again later.',planning_unavailable:'Online booking is temporarily unavailable. Contact us for walk-in availability.',registration_changed:'Another registration changed availability. Review your selection again.',registration_pending:'An unpaid checkout is holding dates for this business. Finish or cancel it in its original tab, or try again after its 15-minute hold expires.',price_changed:'The price has changed. Review your order again before continuing.',quote_expired:'This quote expired. Cancel this unpaid registration and review your selection again.',date_sold_out:'A selected date is full. Please choose another date.',ambiguous_vendor:'This email is shared by multiple businesses. Contact the organizer to identify the correct business.',vendor_identity_requires_review:'This business already exists under another order email. Please contact the organizer.',test_recipient_not_allowed:'Registration is restricted to invited email addresses.',event_closed:'A selected fair has already closed.',payment_not_approved:'Payment has not been approved in PayPal.',payment_requires_review:'Payment needs organizer review. Do not pay again.',paypal_request_unconfirmed:'PayPal’s response could not be confirmed. Do not start another payment. We will check the existing payment automatically.',test_not_authorized:'Authorization was not accepted.'};
 async function call(path,method='GET',data){
  const response=await fetch(api+path+(internal?'?flow=internal':''),{method,signal:AbortSignal.timeout(15000),headers:{...(sandboxKey.value?{'X-EOL-Sandbox-Key':sandboxKey.value}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{}),...(internal&&form.elements.testKey.value?{'X-EOL-Test-Key':form.elements.testKey.value}:{})},...(data?{body:JSON.stringify(data)}:{})});
  const result=await response.json();if(!response.ok){showServerError(result.error);throw new Error(messages[result.error]||'Registration could not be completed. Your information is still here. Do not submit another payment if one may be pending.');}return result;
@@ -77,8 +77,14 @@ $('code-form').onsubmit=event=>{
   }finally{verifying=false;}
  });
 };
-function renderProfile(){
+$('prior-yes').onclick=()=>{$('prior-help').hidden=false;$('prior-no').hidden=true;};
+$('prior-no').onclick=()=>{$('participation').hidden=true;renderProfile(true);};
+function renderProfile(newVendor=false){
  if(profile.ambiguous){$('code-form').hidden=true;notice(profile.message);$('notice').scrollIntoView();return;}
+ if(!profile.vendor&&!newVendor){
+  $('email-form').hidden=true;$('code-form').hidden=true;$('participation').hidden=false;
+  focusWelcome($('prior-question'));return;
+ }
  $('welcome').textContent=profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
  for(const [field,value] of Object.entries(profileValues(profile)))form.elements[field].value=value;
  updateShortDescription();
@@ -93,7 +99,8 @@ function renderProfile(){
  $('choose-booking').hidden=!view.canPurchase;
  form.elements.annual.checked=false;
  setIntent(profile.existing.annual?'page':'booking');
- $('annual-choice').hidden=profile.existing.annual||profile.existing.dates.length>0;
+ $('pass-price').textContent=profile.passMinor?money(profile.passMinor):'';
+ $('annual-choice').hidden=!profile.offers||Object.values(profile.offers).some(o=>o.closed||o.soldOut)||profile.existing.annual||profile.existing.dates.length>0;
  $('internal-test').hidden=!internal;
  renderDates();reviewChanged();
  notice(profileNotice(profile));
@@ -104,7 +111,14 @@ function renderProfile(){
 const formatDate=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 function renderDates(){
  const chosen=new Set([...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value));$('dates').replaceChildren();
- for(const date of profile.dates){const label=document.createElement('label'),check=document.createElement('input'),span=document.createElement('span');check.type='checkbox';check.name='dates';check.value=date;const booked=profile.existing.annual||profile.existing.dates.includes(date);if(booked)continue;check.checked=form.elements.annual.checked||chosen.has(date);check.disabled=booked||form.elements.annual.checked;label.classList.toggle('booked',booked);span.textContent=formatDate(date)+(booked?' · Booked':'');label.append(check,span);$('dates').append(label);}
+ for(const date of profile.dates){const label=document.createElement('label'),check=document.createElement('input'),span=document.createElement('span');check.type='checkbox';check.name='dates';check.value=date;const booked=profile.existing.annual||profile.existing.dates.includes(date);if(booked)continue;const offer=profile.offers?.[date];
+  check.disabled=!offer||offer.closed||offer.soldOut||form.elements.annual.checked;
+  check.checked=form.elements.annual.checked||(!check.disabled&&chosen.has(date));
+  const detail=!offer?'Availability unavailable':offer.past?'Fair ended':offer.closed?
+   ((offer.spaces==null?'Contact us for walk-in availability':offer.spaces===0?'Sold out':offer.spaces+' walk-in spaces')+' · '+money(offer.walkInMinor)+' cash, subject to availability. Arrive 9:00–9:30 am.'):
+   offer.soldOut?'Sold out':money(offer.amountMinor);
+  span.textContent=formatDate(date)+' · '+detail;
+  label.append(check,span);$('dates').append(label);}
 }
 function reviewChanged(){
  const editing=!profile.vendor||form.elements.review.value==='edit';
@@ -151,7 +165,7 @@ $('vendor-page').onclick=async()=>{
  }
  if(matchMedia('(max-width:800px)').matches)panel.scrollIntoView({behavior:'auto',block:'start'});
 };
-form.onsubmit=event=>{event.preventDefault();if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
+form.onsubmit=event=>{event.preventDefault();if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));if(!profile.vendor)selection.participated="no";selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));line($('summary-lines'),internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
 $('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;};
 async function preparePayment(){
  $('pay').dataset.locked='true';$('pay').disabled=true;
