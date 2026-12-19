@@ -16,3 +16,12 @@ test('request failure shows an error and restores review without unlocking ineli
  assert.equal(message,'Could not retrieve price. Try again.');assert.equal(buttons[0].disabled,false);assert.equal(buttons[1].disabled,true);
  let completed=false;await withDisabledButtons(buttons,async()=>{completed=true;},()=>{});assert.ok(completed);assert.equal(buttons[0].disabled,false);
 });
+test('verification errors give recovery steps without walk-in or payment advice',async()=>{
+ const {verificationFailure}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ for(const code of ['planning_unavailable','connection','booking_unavailable','verification_email_unavailable','too_many_requests']){
+  const message=verificationFailure('challenge',code);
+  assert.match(message,/inbox|latest/);assert.doesNotMatch(message,/walk-in|payment/);
+ }
+ assert.match(verificationFailure('verify','planning_unavailable'),/same code/);
+ assert.equal(verificationFailure('quote','planning_unavailable'),'');
+});
