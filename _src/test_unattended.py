@@ -11,14 +11,25 @@ import site_build as build
 from run_summary import count,take_counts
 
 class RemoteTests(unittest.TestCase):
-    def test_no_implicit_or_partial_approval(self):
-        items=[dict(order={'id':c*48},review=None) for c in 'ab']
-        with patch.object(orders,'bridge',return_value=items),patch.object(orders,'Planning') as planning,patch('builtins.input') as prompt:
-            for ids in [[],['a'*48]]:
-                with self.assertRaises(SystemExit) as result:orders.review_orders(approved_ids=ids)
-                self.assertEqual(result.exception.code,75)
-            with self.assertRaises(RuntimeError):orders.review_orders(approved_ids=['*'])
-            planning.assert_not_called()
+    def test_normal_run_processes_all_pending_once_without_prompts(self):
+        from test_online_orders import fixture
+        items=[]
+        for c in 'ab':
+            order,_=fixture()
+            order.update(id=c*48,kind='page_change')
+            items.append(dict(order=order,review=None))
+        items.append(dict(order={'id':'c'*48},review={'state':'published'}))
+        plan=dict(oldSlug='maker',slug='maker',businessName='Maker',updates=[],files=[])
+        def applied(order,review,planning):
+            next(i for i in items if i['order']==order)['review']={'state':'applied'}
+        with patch.object(orders,'bridge',return_value=items),patch.object(orders,'Planning'), \
+             patch('approved_orders.already_paid',return_value=False),patch.object(orders,'make_plan',return_value=plan), \
+             patch.object(orders,'save',side_effect=lambda order,review:review) as save, \
+             patch.object(orders,'apply_approval',side_effect=applied) as apply,patch('builtins.input') as prompt:
+            orders.review_orders()
+            orders.review_orders()
+            for fn in (save,apply):
+                self.assertEqual([c.args[0]['id'] for c in fn.call_args_list],['a'*48,'b'*48])
             prompt.assert_not_called()
 
     def test_retry_saved_approval_without_new_permission(self):
