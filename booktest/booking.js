@@ -141,7 +141,7 @@ function updateReview(){
  if(!total.hidden)total.textContent='Total: '+money(form.elements.annual.checked?profile.passMinor:dates.reduce((sum,d)=>sum+profile.offers[d].amountMinor,0));
  showPassOffer('selection',dates);
  $('review-order').textContent=form.elements.pageOnly.checked?'Submit page updates':'Review order';
- const ready=enabled&&(!form.elements.confirmHistorical.required||form.elements.confirmHistorical.checked);
+ const ready=enabled&&!profile?.historical?.needsOrganizerReview&&(!form.elements.confirmHistorical.required||form.elements.confirmHistorical.checked);
  $('review-order').dataset.locked=String(!ready);$('review-order').disabled=!ready;
 }
 
@@ -260,7 +260,10 @@ function renderProfile(newVendor=false){
  }
  if(profile.historical?.pageUrl)profile.vendor=profile.historical;
  const prior=profile.historical?.name?profile.historical:null;
- $('welcome').textContent=prior||profile.vendor?'Welcome back, '+(prior||profile.vendor).name+'!':'Tell us about your business';
+ $('welcome').textContent=prior
+  ?'Welcome back, '+prior.name+'! Please review and confirm your existing vendor information before completing your purchase.'
+  :profile.vendor?'Welcome back, '+profile.vendor.name+'!':'Tell us about your business';
+ $('archive-hold').hidden=!prior?.needsOrganizerReview;
  $('historical-review').hidden=!prior;
  const confirmation=form.elements.confirmHistorical;
  confirmation.disabled=!prior;confirmation.required=!!prior;confirmation.checked=false;
@@ -285,7 +288,7 @@ function renderProfile(newVendor=false){
  $('internal-test').hidden=!internal;
  reviewChanged();
  $('confirmed-email').textContent='Email verified successfully. '+(profile.confirmedEmail||'');
- notice(prior?'Review your 2026 details, make any changes and confirm below.':profileNotice(profile));
+ notice(prior?'':profileNotice(profile));
  chooseOption(option);
  updateReview();
  $('email-form').hidden=true;$('code-form').hidden=true;form.hidden=false;
@@ -325,7 +328,7 @@ function setIntent(intent){
  const page=!!profile.vendor&&(intent==='page'||profile.existing.annual);
  form.elements.pageOnly.checked=page;
  form.elements.review.value=page||profile.historical?.pageUrl?'edit':profile.vendor?'good':'new';
- $('purchase-controls').hidden=page||profile.existing.annual;
+ $('purchase-controls').hidden=page||profile.existing.annual||!!profile.historical?.needsOrganizerReview;
  $('edit-profile').hidden=page||!profile.vendor||!!profile.historical;
  $('edit-profile').setAttribute('aria-expanded',String(page));$('edit-profile').textContent='Add page changes to this booking';
  $('choose-page').setAttribute('aria-pressed',String(page));$('choose-booking').setAttribute('aria-pressed',String(!page));
@@ -355,6 +358,7 @@ async function showPreview(pageUrl){
  if(matchMedia('(max-width:800px)').matches)panel.scrollIntoView({behavior:'auto',block:'start'});
 };
 form.onsubmit=event=>{event.preventDefault();
+ if(profile.historical?.needsOrganizerReview){$('archive-hold').scrollIntoView({block:'center'});return;}
  if(form.elements.confirmHistorical.required&&!form.elements.confirmHistorical.checked){
   notice('Please review and confirm your vendor information before continuing.');
   form.elements.confirmHistorical.focus();return;

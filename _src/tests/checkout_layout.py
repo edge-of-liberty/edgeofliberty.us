@@ -7,16 +7,18 @@ chrome = shutil.which("google-chrome") or shutil.which("chromium") or "/Applicat
 script = """<script type="module">
 await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
 try{
+ await (async()=>{
  const el=id=>document.getElementById(id),click=id=>el(id).click(),rect=id=>el(id).getBoundingClientRect();
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  const flush=async()=>{for(let i=0;i<50;i++)await Promise.resolve()};
  const dates=Array.from({length:13},(_,i)=>'2027-05-'+String(i+10));
  const profile={token:'fixture',vendor:{name:'Shop',profile:{shortDescription:'Local handmade crafts'}},confirmedEmail:'fixture@example.org',
   existing:{annual:false,dates:[]},dates,offers:Object.fromEntries(dates.map(d=>[d,{amountMinor:2500}])),passMinor:25000};
- const historical=innerWidth===430;
+ const conflict=innerWidth===431;
+ const historical=innerWidth===430||conflict;
  if(historical){
   profile.vendor=null;
-  profile.historical={name:'Divine Dining Tarot',slug:'divine-dining-tarot',pageUrl:'https://www.edgeofliberty.us/divine-dining-tarot/',version:'fixture',
+  profile.historical={needsOrganizerReview:conflict,name:'Divine Dining Tarot',slug:'divine-dining-tarot',pageUrl:'https://www.edgeofliberty.us/divine-dining-tarot/',version:'fixture',
     profile:{contactName:'Example',description:'Original text',shortDescription:'Tarot card reader'}};
  }
  window.fetch=async(url,opt)=>{
@@ -42,7 +44,18 @@ try{
  el('email-form').requestSubmit();await flush();check(document.activeElement===el('code-title'),'code focus');el('code-form').elements.code.value='123456';el('code-form').requestSubmit();await flush();
  const form=el('registration-form');
  check(document.activeElement===el('welcome')&&form.elements.annual.checked===(innerWidth<600),'verified intent');
- if(historical)check(form.elements.description.value==='Original text','missing published text');
+ if(historical){
+  check(el('welcome').textContent==="Welcome back, Divine Dining Tarot! Please review and confirm your existing vendor information before completing your purchase.",'welcome message');
+  check(el('participation').hidden&&!el('questionnaire').hidden,'no lookup');
+  check(form.elements.description.value===profile.historical.profile.description&&!!form.elements.description.value,'missing published text');
+  check(form.elements.contactName.value===profile.historical.profile.contactName&&!form.elements.contactName.readOnly,'contact prefill');
+  if(conflict){
+   check(el('purchase-controls').hidden&&!el('archive-hold').hidden,'ownership conflict');
+   form.elements.confirmHistorical.click();
+   check(el('review-order').disabled,'no conflicting checkout');
+   document.body.textContent='PASS';return;
+  }
+ }
  click('individual-option');
  if(!historical)click('edit-profile');
  form.elements.description.value='Unsaved edits';
@@ -78,6 +91,7 @@ try{
  if(!historical){click('choose-page');click('review-order');await flush();stable();
  check(!el('result').hidden&&document.activeElement===el('result-title'),'confirmation '+el('notice').textContent);}
  document.body.textContent='PASS';
+})();
 }catch(e){document.body.textContent='FAIL '+e.message}
 </script>"""
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -94,7 +108,7 @@ with tempfile.TemporaryDirectory() as directory:
     Path('test.html').write_text(html.replace('</body>',script+'</body>'))
     with http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        for width in (390,430,1300):
+        for width in (390,430,431,1300):
             Path('index.html').write_text(f'<iframe width="{width}" height="800" src="/test.html"></iframe><script>window.onload=()=>document.body.textContent=document.querySelector("iframe").contentDocument.body.textContent</script>')
             with tempfile.TemporaryDirectory() as profile:
                 result=subprocess.run([chrome,'--headless','--disable-background-networking','--no-first-run','--user-data-dir='+profile,'--window-size=1400,930','--dump-dom',f'http://127.0.0.1:{server.server_port}/'],capture_output=True,text=True,timeout=12,check=True)
