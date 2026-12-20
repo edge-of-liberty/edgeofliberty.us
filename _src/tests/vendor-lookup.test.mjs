@@ -11,7 +11,7 @@ function setup(){
  const elements={},renders=[],previews=[],calls=[];
  const $=id=>elements[id]??={value:'',focus(){}};
  let pending;
- const context={$,validateEmail,profile:{confirmedEmail:'new@example.org'},action:fn=>pending=fn(),
+ const context={$,focusWelcome:heading=>heading.focus(),validateEmail,profile:{confirmedEmail:'new@example.org'},action:fn=>pending=fn(),
   renderProfile:newVendor=>renders.push(newVendor),showPreview:url=>previews.push(url),save(){},
   call:async(path,method,input)=>{
    calls.push(path);

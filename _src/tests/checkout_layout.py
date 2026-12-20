@@ -11,11 +11,11 @@ try{
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  const flush=async()=>{for(let i=0;i<50;i++)await Promise.resolve()};
  const dates=Array.from({length:13},(_,i)=>'2027-05-'+String(i+10));
- const profile={token:'fixture',vendor:{name:'Shop',profile:{}},confirmedEmail:'fixture@example.org',
+ const profile={token:'fixture',vendor:{name:'Shop',profile:{shortDescription:'Local handmade crafts'}},confirmedEmail:'fixture@example.org',
   existing:{annual:false,dates:[]},dates,offers:Object.fromEntries(dates.map(d=>[d,{amountMinor:2500}])),passMinor:25000};
  window.fetch=async(url,opt)=>{
   const input=JSON.parse(opt.body||'{}'),key=url.split('/').pop();
-  const data={challenge:{challenge:'fixture'},verify:profile,'payment-config':{clientId:'mock',mode:'sandbox',currency:'USD'}};
+  const data={'page-changes':{id:'fixture',state:'submitted',quote:{amountMinor:0}},challenge:{challenge:'fixture'},verify:profile,'payment-config':{clientId:'mock',mode:'sandbox',currency:'USD'}};
   if(key==='quote')data.quote={annual:input.annual,dates:input.annual?dates:input.dates,previousDates:[],
    items:input.annual?[{label:'Pass',amountMinor:25000}]:input.dates.map(date=>({date,amountMinor:2500})),amountMinor:input.annual?25000:input.dates.length*2500};
   check(data[key],'unexpected API request');return {ok:true,json:async()=>data[key]};
@@ -23,20 +23,40 @@ try{
  const field=()=>({render:selector=>{const frame=document.createElement('iframe');document.querySelector(selector).append(frame);frame.focus();},close(){}});
  window.paypal={CardFields:()=>({isEligible:()=>true,NumberField:field,ExpiryField:field,CVVField:field}),Buttons:()=>({render(){},close(){}}),FUNDING:{PAYPAL:'paypal'}};
  document.head.append=s=>s.onload();
- click('individual-option');el('email-form').elements.email.value=profile.confirmedEmail;
- el('email-form').requestSubmit();await flush();el('code-form').elements.code.value='123456';el('code-form').requestSubmit();await flush();
+ const top=['booking-heading','season-option','individual-option','2027-pricing'];
+ const positions=top.map(id=>[rect(id).top+scrollY,rect(id).left]);
+ const stable=()=>check(top.every((id,i)=>rect(id).width>0&&Math.abs(rect(id).top+scrollY-positions[i][0])<2&&Math.abs(rect(id).left-positions[i][1])<2),'landing moved');
+ check(rect('vendor-policies').height>0&&el('vendor-booking').hidden,'initial FAQ');
+ click(innerWidth<600?'season-option':'individual-option');
+ stable();
+ check(!rect('vendor-policies').height&&!el('vendor-booking').hidden&&!el('back-options')&&!el('option-summary'),'FAQ replacement');
+ check(document.activeElement===el('registration-title')&&rect('registration-title').top>=0&&rect('registration-title').bottom<innerHeight,'registration position');
+ el('email-form').elements.email.value=profile.confirmedEmail;
+ el('email-form').requestSubmit();await flush();check(document.activeElement===el('code-title'),'code focus');el('code-form').elements.code.value='123456';el('code-form').requestSubmit();await flush();
+ const form=el('registration-form');
+ check(document.activeElement===el('welcome')&&form.elements.annual.checked===(innerWidth<600),'verified intent');
+ click('individual-option');
+ click('edit-profile');form.elements.description.value='Unsaved edits';
  const boxes=()=>[...el('dates').querySelectorAll('input')];
- boxes().slice(0,10).forEach(b=>b.click());check(el('selection-offer').hidden,'equal price');
+ boxes()[0].click();click('season-option');
+ check(form.elements.annual.checked&&boxes().every(b=>b.disabled)&&form.elements.description.value==='Unsaved edits','pass switch');
+ click('individual-option');
+ check(!form.elements.annual.checked&&boxes().filter(b=>b.checked).length===1,'date restoration');
+ boxes().slice(1,10).forEach(b=>b.click());check(el('selection-offer').hidden,'equal price');
  boxes()[10].click();check(!el('selection-offer').hidden,'missing offer');
  click('selection-keep');check(boxes().filter(b=>b.checked).length===11,'lost selections');
  click('review-order');await flush();
- check(!el('review-offer').hidden&&el('amount-due').textContent.includes('275'),'review amount');
+ stable();check(!el('review-offer').hidden&&el('amount-due').textContent.includes('275'),'review amount');
  check(document.activeElement===el('summary-title')&&rect('summary-title').top>=0&&rect('amount-due').bottom<innerHeight,'review position');
  check(rect('card-number').height<=60&&rect('card-cvv').bottom<=rect('pay').top&&rect('pay').height>=44,'card layout');
  check(document.documentElement.scrollWidth<=innerWidth,'overflow '+[...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth).map(e=>e.id||e.tagName).join(','));
  click('review-switch');await flush();
  check(el('amount-due').textContent.includes('250')&&el('review-offer').hidden,'pass quote');
  click('edit');el('registration-form').elements.annual.click();check(!boxes().some(b=>b.checked),'selections not cleared');
+ boxes()[0].click();click('review-order');await flush();click('season-option');
+ check(!form.hidden&&form.elements.annual.checked&&form.elements.description.value==='Unsaved edits','switch from review');
+ click('choose-page');click('review-order');await flush();stable();
+ check(!el('result').hidden&&document.activeElement===el('result-title'),'confirmation '+el('notice').textContent);
  document.body.textContent='PASS';
 }catch(e){document.body.textContent='FAIL '+e.message}
 </script>"""

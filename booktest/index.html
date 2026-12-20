@@ -4,18 +4,16 @@ title: "2027 Valparaiso Craft Fair Vendor Fees, Dates and Booking | The Edge of 
 description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs for $250 or individual fairs from $25 in advance."
 ---
 
-<link rel="stylesheet" href="/booktest/booking.css?v=identifier">
+<link rel="stylesheet" href="/booktest/booking.css?v=continuous">
 <article>
   {% include booking-options.html registration=true %}
   <section id="vendor-booking" hidden>
-  <button id="back-options" type="button" class="secondary">Back to booking options</button>
-  <p id="option-summary" aria-live="polite"></p>
   <div id="registration-intro">
-    <h2>Let's get you registered!</h2>
+    <h2 id="registration-title" tabindex="-1">Let's get you registered!</h2>
     <p>First, we'll verify your email so your vendor information stays secure.</p>
   </div>
   <p id="recovery" hidden><a id="resume-order">Return to your unfinished checkout</a></p>
-  <p id="notice" role="status" aria-live="polite"></p>
+  <p hidden id="notice" role="status" aria-live="polite"></p>
   <details id="sandbox-access" hidden>
     <summary>Private access</summary>
     <p>Enter your access key if provided by the organizer.</p>
@@ -36,6 +34,7 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
     <button>Send verification code</button>
   </form>
   <form id="code-form" hidden>
+    <h3 id="code-title" tabindex="-1">Check your email</h3>
     <label>Enter your 6-digit code <span class="field-requirement">Required</span> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
     <button>Verify email</button>
     <p id="verification-status" role="status"></p>
@@ -52,6 +51,7 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
     </form>
     <p id="lookup-result" role="status"></p>
     <form id="previous-proof" hidden>
+      <h3 id="previous-title" tabindex="-1">Check your previous inbox</h3>
       <label>Six-digit code from your previous inbox<input id="previous-code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label>
       <button>Verify previous email</button>
     </form>
@@ -152,7 +152,7 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
     <button id="edit" type="button" class="secondary">Change selection</button>
   </section>
   <section id="result" hidden aria-labelledby="result-title">
-    <h2 id="result-title">Registration status</h2>
+    <h2 id="result-title" tabindex="-1">Registration status</h2>
     <div id="result-details"></div>
     <button id="capture" hidden>Complete approved payment</button>
     <button id="check-status" hidden>Payment confirmation</button>
@@ -171,4 +171,4 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
   </section>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
-<script type="module" src="/booktest/booking.js?v=identifier"></script>
+<script type="module" src="/booktest/booking.js?v=continuous"></script>

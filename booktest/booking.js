@@ -26,47 +26,38 @@ offerRecovery(saved.pending);
 window.addEventListener('pageshow',event=>{
  if(event.persisted&&registration&&!new URLSearchParams(location.search).has('registration'))location.reload();
 });
-function describeOption(){
- const title=document.createElement('strong');
- const page=profile&&form.elements.pageOnly.checked;
- title.textContent=page?'Vendor page update':option==='season'?'Season Pass — All 13 Fairs · $250':'Individual Fair Dates · $25 in advance';
- $('option-summary').replaceChildren(title);
- if(!page)$('option-summary').append(document.createElement('br'),option==='season'?'Includes a 12′ × 12′ space at each fair.':'Choose your dates to see current prices and your total before paying.');
-}
 function chooseOption(requested){
  const annual=requested==='season'&&!$('annual-choice').hidden;
  form.elements.annual.checked=annual;
  option=annual?'season':'individual';
- describeOption();
+
  $('dates-error').hidden=true;
  renderDates();updateReview();
  if(requested==='season'&&!annual&&!profile.existing.annual)notice('A season pass is unavailable for this registration. Choose from the available dates below.');
 }
 function openBooking(requested){
- $('booking-options').hidden=true;
+ $('booking-options').classList.add('registration-open');
  $('vendor-booking').hidden=false;
  if(!registration){
   option=requested;
   if(profile&&(!form.hidden||!$('order-summary').hidden)){
    $('order-summary').hidden=true;form.hidden=false;
-   if(form.elements.pageOnly.checked&&!profile.existing.annual)setIntent('booking');
+   if(form.elements.pageOnly.checked&&!profile.existing.annual){
+    setIntent('booking');
+    if(!profile.historical)$('edit-profile').click();
+   }
+   notice('');
    chooseOption(requested);
   }
  }
- describeOption();
- focusWelcome($('booking-heading'));
+
+ const step=!$('result').hidden?'result-title':!$('order-summary').hidden?'summary-title':
+  !form.hidden?'welcome':!$('participation').hidden?'prior-question':
+  !$('code-form').hidden?'code-title':'registration-title';
+ focusWelcome($(step));
 }
 $('season-option').onclick=event=>{event.preventDefault();openBooking('season');};
 $('individual-option').onclick=()=>openBooking('individual');
-$('back-options').onclick=()=>{
- if(registration){
-  stopPaymentWatch?.();
-  location.replace(optionsUrl);
-  return;
- }
- $('vendor-booking').hidden=true;$('booking-options').hidden=false;
- focusWelcome($('booking-heading'));
-};
 const notice=message=>{$('notice').textContent=message;$('notice').hidden=!message;};
 const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100);
 const sandboxKey=$('sandbox-key');
@@ -115,7 +106,10 @@ function showServerError(code){
  else if(code==='test_not_authorized')showErrors(form,{testKey:'Enter the authorization key provided by the organizer.'});
 }
 async function action(fn){
- return withDisabledButtons([...document.querySelectorAll('#vendor-booking button')],fn,notice);
+ const options=[$('season-option'),$('individual-option')];
+ options.forEach(button=>button.inert=true);
+ try{return await withDisabledButtons([...document.querySelectorAll('#vendor-booking button')],fn,notice);}
+ finally{options.forEach(button=>button.inert=false);}
 }
 function showPassOffer(stage,dates,quote){
  const box=$(stage+'-offer');
@@ -154,7 +148,7 @@ function line(parent,text){const p=document.createElement('p');p.textContent=tex
 $('email-form').onsubmit=event=>{event.preventDefault();const error=validateEmail(event.target.elements.email.value);if(!showErrors(event.target,error?{email:error}:{}))return;action(async()=>{const data=Object.fromEntries(new FormData(event.target));const result=await call('challenge','POST',data);challenge=result.challenge;
  $('code-form').reset();showErrors($('code-form'),{});$('verification-status').textContent='';
  $('email-form').elements.email.oninput=()=>{challenge=null;$('code-form').hidden=true;};
- $('code-form').hidden=false;notice(result.message);$('code-form').elements.code.focus();});};
+ $('code-form').hidden=false;notice(result.message);focusWelcome($('code-title'));});};
 let verifying=false;
 $('code-form').onsubmit=event=>{
  event.preventDefault();
@@ -225,7 +219,7 @@ $('find-page').onsubmit=event=>{
    if(version!==lookupVersion)return;
    previousChallenge={challenge:result.challenge,previousEmail,pageUrl};
    lookupResult.textContent='Check your previous inbox for a code. We verify your address before showing any matches.';
-   $('previous-proof').hidden=false;$('previous-code').focus();return;
+   $('previous-proof').hidden=false;focusWelcome($('previous-title'));return;
   }
   const match=await call('lookup','POST',{previousEmail,pageUrl});
   if(version===lookupVersion)showMatch(match,profile);
@@ -327,7 +321,7 @@ form.elements.annual.onchange=()=>chooseOption(form.elements.annual.checked?'sea
 $('dates').onchange=()=>{individualDates=new Set([...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value));$('dates-error').hidden=true;updateReview();};
 function setIntent(intent){
  const page=!!profile.vendor&&(intent==='page'||profile.existing.annual);
- form.elements.pageOnly.checked=page;describeOption();
+ form.elements.pageOnly.checked=page;
  form.elements.review.value=page?'edit':profile.vendor?'good':'new';
  $('purchase-controls').hidden=page||profile.existing.annual;
  $('edit-profile').hidden=page||!profile.vendor||!!profile.historical;
@@ -359,7 +353,7 @@ async function showPreview(pageUrl){
  if(matchMedia('(max-width:800px)').matches)panel.scrollIntoView({behavior:'auto',block:'start'});
 };
 form.onsubmit=event=>{event.preventDefault();if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));if(!profile.vendor||profile.historical)selection.participated="no";selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
-$('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;};
+$('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;focusWelcome($('welcome'));};
 async function preparePayment(){
  $('amount-due').textContent=internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor);
  showPassOffer('review',priced.dates,priced);
@@ -421,10 +415,11 @@ async function resumePayment(result){
  await preparePayment();
 }
 function renderResult(result){
+ const view=confirmationView(result);
+ const entering=$('result').hidden||$('result-title').textContent!==view.title;
  $('registration-intro').hidden=true;
- $('option-summary').hidden=true;
  form.hidden=true;$('email-form').hidden=true;$('code-form').hidden=true;$('order-summary').hidden=true;$('result').hidden=false;$('result-details').replaceChildren();
- const paid=result.state==='paid',view=confirmationView(result);
+ const paid=result.state==='paid';
  if(result.id===registration){
   try{save(view.checkPayment);}catch{/* Storage failure must not hide a verified result. */}
  }
@@ -442,6 +437,7 @@ function renderResult(result){
  $('manage-registration').hidden=!view.manage;
  $('capture').hidden=true;$('cancel').hidden=!view.payment||result.state!=='awaiting_approval';$('check-status').hidden=true;
  notice(result.state==='submitted'?'Your page updates have been sent for review. No payment was taken.':paid?'Keep your confirmation reference for your records.':'No paid confirmation is issued until payment is verified.');
+ if(entering)focusWelcome($('result-title'));
 }
 $('capture').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration+'/capture','POST',{})));
 $('check-status').onclick=()=>action(async()=>renderResult(await call('registrations/'+registration)));
