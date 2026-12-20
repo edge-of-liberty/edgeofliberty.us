@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../../booktest/validation.js',import.meta.url),'utf8');
-const {setupErrors,vendorLink,requiredProfileFields,validateProfile,validateEmail,validateCode,showErrors}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
-const base={name:'Fixture Crafts',contactName:'Contact',phone:'555-0100',shortDescription:'Handmade textiles'};
+const {validCardName,setupErrors,vendorLink,requiredProfileFields,validateProfile,validateEmail,validateCode,showErrors}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const base={name:'Horse Dog Creations',contactName:'Example Vendor',phone:'(219) 555-0100',shortDescription:'Handmade textiles'};
 test('new registrations require contact details and the short description',()=>{
  assert.deepEqual(requiredProfileFields(false),['name','contactName','phone','shortDescription']);
  assert.deepEqual(Object.keys(validateProfile({})).sort(),['contactName','name','phone','shortDescription']);
@@ -69,21 +69,29 @@ test('leaving a social field expands handles, preserves invalid text and allows 
    ['instagram','@shop','https://www.instagram.com/shop/'],
    ['youtube','@shop','https://www.youtube.com/@shop'],
    ['tiktok','shop','https://www.tiktok.com/@shop'],
-   ['website','shop','shop'],['store','shop','shop']
+   ['website','doghorse.com','https://doghorse.com'],['store','etsy.com/doghorse','https://etsy.com/doghorse']
   ]){
    const listeners={},attrs={};
    const field={name,value,closest:()=>null,after:e=>field.error=e,getAttribute:()=>null,
     setAttribute:(k,v)=>attrs[k]=v,removeAttribute:k=>delete attrs[k],addEventListener:(k,fn)=>listeners[k]=fn};
    setupErrors({id:'registration-form',querySelectorAll:()=>[field]});
    listeners.blur?.();assert.equal(field.value,expected);
-   if(name==='website'||name==='store'){assert.equal(listeners.blur,undefined);continue;}
+
    listeners.blur();assert.equal(field.value,expected);
    field.value='bad input';listeners.blur();
    assert.equal(field.value,'bad input');assert.equal(attrs['aria-invalid'],'true');
-   assert.equal(field.error.hidden,false);assert.match(field.error.textContent,/@handle/);
+   assert.equal(field.error.hidden,false);assert.match(field.error.textContent,/@handle|web address/);
    field.value=value;listeners.input();listeners.blur();
    assert.equal(field.value,expected);assert.ok(field.error.hidden);assert.equal(attrs['aria-invalid'],undefined);
    field.value='';listeners.blur();assert.equal(field.value,'');assert.ok(field.error.hidden);
   }
  }finally{globalThis.document=original;}
+});
+test('Horse Dog Creations contact, URL and optional cardholder checks',()=>{
+ for(const [key,value] of [['phone','219-555'],['contactName','Horse'],['contactName','H Dog'],['publicEmail','bad..address@example.org'],['publicPhone','123'],['store','javascript:bad'],['website','https:///host.com']])
+  assert.ok(validateProfile({...base,[key]:value})[key]);
+ for(const phone of ['2195550123','(219) 555-0123','219 555 0123'])
+  assert.deepEqual(validateProfile({...base,phone,publicEmail:'',publicPhone:''}),{});
+ for(const name of ['','José O’Neil','Jamie Lee'])assert.ok(validCardName(name));
+ for(const name of ['1','1234','Jamie 123'])assert.ok(!validCardName(name));
 });

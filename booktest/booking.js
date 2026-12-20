@@ -1,4 +1,4 @@
-import {profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,shortDescriptionState,setupErrors,showErrors} from './validation.js?v=social-blur';
+import {webAddress,validCardName,profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,shortDescriptionState,setupErrors,showErrors} from './validation.js?v=vendor-contact';
 import {previousPage,focusWelcome,vendorView,profileNotice,profileValues,previewPath,confirmationView,registrationSession,resetRegistrationSessions,reviewRegistration,recoveryLink} from './vendor-view.js?v=archive-match';
 import {passOffer,beginReview,canReview,withDisabledButtons,verificationFailure} from './review-state.js?v=review-pass';
 import {loadPayPal,mountCheckout,paymentCallbacks,watchPayment} from './checkout.js';
@@ -57,6 +57,10 @@ function openBooking(requested){
  focusWelcome($(step));
 }
 $('season-option').onclick=event=>{event.preventDefault();openBooking('season');};
+$('manage-vendor').onclick=()=>{
+ if($('vendor-booking').hidden)openBooking('individual');
+ else focusWelcome($(!form.hidden?'welcome':!$('result').hidden?'result-title':!$('order-summary').hidden?'summary-title':!$('code-form').hidden?'code-title':'registration-title'));
+};
 $('individual-option').onclick=()=>openBooking('individual');
 const notice=message=>{$('notice').textContent=message;$('notice').hidden=!message;};
 const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value/100);
@@ -296,6 +300,10 @@ form.onsubmit=event=>{event.preventDefault();
   notice('Please review and confirm your vendor information before continuing.');
   form.elements.confirmHistorical.focus();return;
  }
+ for(const key of ['website','store']){
+  const field=form.elements[key];
+  if(!field.disabled)field.value=webAddress(field.value)??field.value;
+ }
  if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));
  if(profile.historical?.pageUrl)selection.historicalVersion=profile.historical.version;
  if(!profile.vendor||profile.historical)selection.participated="no";selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
@@ -313,7 +321,9 @@ async function loadPaymentFields(){
  for(const id of ['card-number','card-expiry','card-cvv','paypal-buttons'])$(id).replaceChildren();
  $('embedded-payment').hidden=false;$('paypal-alternative').hidden=true;
  $('pay').textContent='Pay '+money(priced.amountMinor);
- $('cardholder-name').value=selection?.contactName||form.elements.contactName.value||'';
+ const suggested=selection?.contactName||form.elements.contactName.value||'';
+ cardName.value=validCardName(suggested)?suggested:'';
+ checkCardName();
  const sdk=await loadPayPal(await call('payment-config'));
  const callbacks=paymentCallbacks({
   create:async()=>{
@@ -336,7 +346,17 @@ function lockSelection(){
  $('edit').dataset.locked='true';$('edit').disabled=true;
  $('payment-status').hidden=true;$('cancel-payment').hidden=false;
 }
+const cardName=$('cardholder-name');
+function checkCardName(){
+ const valid=validCardName(cardName.value);
+ $('card-name-error').hidden=valid;
+ cardName.setAttribute('aria-invalid',String(!valid));
+ return valid;
+}
+cardName.onblur=checkCardName;
+cardName.oninput=()=>{if(!$('card-name-error').hidden)checkCardName();};
 $('pay').onclick=()=>action(async()=>{
+ if(!internal&&checkout&&!checkCardName()){cardName.focus();notice('Please check the name on your card.');return;}
  if(internal){const result=await call('registrations','POST',{...selection,quoteToken:priced.quoteToken,requestId});registration=result.id;save();renderResult(result);return;}
  if(checkout){notice("We're confirming your payment. Please wait.");try{await checkout.submit();}finally{if(registration)confirmPayment();}}
 });
@@ -394,7 +414,7 @@ else if(token){
  const restore=()=>action(async()=>{profile=await call('profile');renderProfile();});
  if(managing)restore();
  else $('booking-options').addEventListener('click',event=>{
-  if(event.target.closest('#season-option,#individual-option')&&!profile)restore();
+  if(event.target.closest('#season-option,#individual-option,#manage-vendor')&&!profile)restore();
  });
 }
 

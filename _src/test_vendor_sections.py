@@ -51,6 +51,17 @@ class VendorSectionsTests(unittest.TestCase):
             with self.subTest(products=products):
                 html=self.render('About text',products)
                 self.assertIn('<h3>About the vendor</h3>',html);self.assertNotIn('<h3>Products and services</h3>',html)
+    def test_horse_dog_products_and_contact(self):
+        fixture=GENERATOR.parent.parent/'horse-dog-creations'
+        about=(fixture/'description.txt').read_text()+'\n\nSecond paragraph.\n\n\nLast paragraph.'
+        products=(fixture/'products.txt').read_text()+'\n\nWe make these by hand,\none at a time.'
+        html=self.render(about,products,{'public_phone':'219-555'})
+        self.assertIn('<li>dog collars</li>\n<li>dog leashes</li>',html)
+        self.assertIn('<p>We make these by hand,</p>',html)
+        self.assertIn('<p>Second paragraph.</p>\n<br>\n<br>\n<p>Last paragraph.</p>',html)
+        self.assertNotIn('tel:',html)
+        self.assertNotIn('219-555',html)
+
     def test_products_only(self):
         for description in [None,'',' \n\t']:
             with self.subTest(description=description):
@@ -73,11 +84,11 @@ class VendorSectionsTests(unittest.TestCase):
             self.assertIn('href="'+expected+'"',self.render(None,None,{'youtube':value}))
         self.assertNotIn('>Youtube</a>',self.render(None,None,{'youtube':'UnverifiedName'}))
     def test_only_explicit_public_contacts_are_published(self):
-        for public in [None,{'public_email':'public@example.com','public_phone':'555-public'}]:
+        for public in [None,{'public_email':'public@example.com','public_phone':'(219) 555-0123'}]:
             html=self.render('About text','Products text',public)
             for private in ['private@example.com','555-private','Private Contact']:self.assertNotIn(private,html)
             if public:
-                self.assertIn('mailto:public@example.com',html);self.assertIn('tel:555-public',html)
+                self.assertIn('mailto:public@example.com',html);self.assertIn('tel:(219) 555-0123',html)
             else:
                 self.assertNotIn('mailto:',html);self.assertNotIn('tel:',html)
 if __name__=='__main__':unittest.main()

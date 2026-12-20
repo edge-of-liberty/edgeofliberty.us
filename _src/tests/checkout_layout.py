@@ -19,7 +19,7 @@ try{
  if(historical){
   profile.vendor=null;
   profile.historical={needsOrganizerReview:conflict,name:'Divine Dining Tarot',slug:'divine-dining-tarot',pageUrl:'https://www.edgeofliberty.us/divine-dining-tarot/',version:'fixture',
-    profile:{contactName:'Example',description:'Original text',shortDescription:'Tarot card reader'}};
+    profile:{contactName:'Example Vendor',description:'Original text',shortDescription:'Tarot card reader'}};
  }
  const newPage=[432,433,434,1301].includes(innerWidth),linked=[433,1301].includes(innerWidth);
  let reads=0;
@@ -43,7 +43,7 @@ try{
  const positions=top.map(id=>[rect(id).top+scrollY,rect(id).left]);
  const stable=()=>check(top.every((id,i)=>rect(id).width>0&&Math.abs(rect(id).top+scrollY-positions[i][0])<2&&Math.abs(rect(id).left-positions[i][1])<2),'landing moved');
  check(rect('vendor-policies').height>0&&el('vendor-booking').hidden,'initial FAQ');
- click(innerWidth<600?'season-option':'individual-option');
+ click(innerWidth<600?'season-option':'manage-vendor');
  stable();
  check(!rect('vendor-policies').height&&!el('vendor-booking').hidden&&!el('back-options')&&!el('option-summary'),'FAQ replacement');
  check(document.activeElement===el('registration-title')&&rect('registration-title').top>=0&&rect('registration-title').bottom<innerHeight,'registration position');
@@ -54,6 +54,14 @@ try{
  check(reads===(newPage&&profile.historical?1:0),'directory scope');
  if(newPage){
   const prior=profile.historical,link=el('historic-link');
+  for(const [key,invalid,valid] of [['contactName','Horse','Horse Dog'],['phone','219-555','219-555-0123'],['publicEmail','wrong',''],['publicPhone','abc',''],['website','bad url','doghorse.com'],['store','bad url','etsy.com/doghorse']]){
+   const field=form.elements[key];field.value=invalid;field.focus();field.blur();
+   check(field.getAttribute('aria-invalid')==='true'&&field.value===invalid,'blur '+key);
+   field.value=valid;field.focus();field.blur();
+   check(!field.hasAttribute('aria-invalid'),'correct '+key);
+   if(['website','store'].includes(key))check(field.value==='https://'+valid,'normalized '+key);
+  }
+  form.elements.contactName.value='';
   check(!form.hidden&&!el('participation')&&!el('questionnaire').hidden,'direct registration');
   check(form.elements.name.value===(prior?.name||'')&&!form.elements.contactName.value&&el('confirmed-email').textContent.includes(profile.confirmedEmail),'prefill');
   check(form.elements.confirmHistorical.required===!!prior&&(!prior||el('review-order').disabled),'confirmation');
@@ -86,7 +94,7 @@ try{
  form.elements.description.value='Unsaved edits';
  if(historical){
   check(!el('participation')&&!el('questionnaire').hidden&&el('welcome').textContent.includes('Divine Dining Tarot'),'automatic return');
-  check(el('confirmed-email').textContent.includes('Email verified successfully.')&&form.elements.contactName.value==='Example','verified prefill');
+  check(el('confirmed-email').textContent.includes('Email verified successfully.')&&form.elements.contactName.value==='Example Vendor','verified prefill');
   const firstDate=el('dates').querySelector('input');firstDate.click();
   check(el('review-order').disabled,'confirmation missing');
   const label=el('historical-review'),parts=[label,label.querySelector('.field-requirement')];
@@ -112,6 +120,11 @@ try{
  check(document.activeElement===el('summary-title')&&rect('summary-title').top>=0&&rect('amount-due').bottom<innerHeight,'review position');
  check(rect('card-number').height<=60&&rect('card-cvv').bottom<=rect('pay').top&&rect('pay').height>=44,'card layout');
  check(document.documentElement.scrollWidth<=innerWidth,'overflow '+[...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth).map(e=>e.id||e.tagName).join(','));
+ const card=el('cardholder-name');
+ card.value='123';card.focus();card.blur();
+ check(!el('card-name-error').hidden,'invalid cardholder name');
+ card.value='';card.dispatchEvent(new Event('input'));
+ check(el('card-name-error').hidden,'optional cardholder name');
  click('review-switch');await flush();
  check(el('amount-due').textContent.includes('250')&&el('review-offer').hidden,'pass quote');
  click('edit');el('registration-form').elements.annual.click();check(!boxes().some(b=>b.checked),'selections not cleared');

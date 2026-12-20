@@ -2,6 +2,37 @@
 export const emailPattern=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/;
 export const profileLimits={contactName:100,phone:100,shortDescription:null,description:null,products:null,website:2048,store:2048,facebook:2048,instagram:2048,youtube:2048,tiktok:2048,publicEmail:254,publicPhone:100};
 export function requiredProfileFields(returning,editing=true){return editing?(returning?['name','shortDescription']:['name','contactName','phone','shortDescription']):[];}
+export function webAddress(raw){
+ const text=raw.trim();
+ if(!text)return '';
+ if(/[\s\\<>"\x00-\x1f]/.test(text)||text.startsWith('/')||/^[a-z]+:/i.test(text)&&!/^https?:\/\/[^/]/i.test(text))return null;
+ const link=/^https?:/i.test(text)?text:'https://'+text;
+ try{
+  const u=new URL(link);
+  if(link.length>2048||u.username||u.password||!/^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(u.hostname))return null;
+  return link;
+ }catch{return null;}
+}
+const contactFields=['contactName','phone','publicPhone','publicEmail','website','store'];
+function contactError(key,raw){
+ const value=raw.trim();
+ if(!value)return '';
+ if(key==='contactName'){
+  const parts=value.split(/\s+/);
+  if(parts.length<2||parts.some(word=>(word.match(/\p{L}/gu)||[]).length<2))
+   return 'Enter your first and last name with at least two letters in each word.';
+ }
+ if(['phone','publicPhone'].includes(key)&&!/^(?:\([2-9]\d{2}\)|[2-9]\d{2})[ .-]*[2-9]\d{2}[ .-]*\d{4}$/.test(value))
+  return 'Enter a 10-digit US phone number, such as (219) 555-0123.';
+ if(key==='publicEmail'&&(!emailPattern.test(value)||value.includes('..')||/^\.|\.@|@-|\.-|-\./.test(value)))
+  return 'Enter a valid public email address or leave it blank.';
+ if(['website','store'].includes(key)&&webAddress(value)===null)return 'Enter a web address such as example.com or etsy.com/shop/example.';
+ return '';
+}
+export function validCardName(raw){
+ const name=raw.trim();
+ return !name||name.length<=100&&/^[\p{L}\p{M} .'’‐-]+$/u.test(name)&&(name.match(/\p{L}/gu)||[]).length>=2;
+}
 export function validateProfile(values,{returning=false,editing=true}={}){
  if(!editing)return {};
  const errors={};
@@ -13,6 +44,10 @@ export function validateProfile(values,{returning=false,editing=true}={}){
   if(typeof value!=='string'||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))errors[key]='Remove unsupported control characters.';
   else if(Object.hasOwn(linkPlatforms,key)&&vendorLink(key,value)===null)errors[key]=linkHint(key);
   else if(max!==null&&value.length>max)errors[key]=`Use no more than ${max} characters.`;
+  else if(contactFields.includes(key)){
+   const error=contactError(key,value);
+   if(error)errors[key]=error;
+  }
  }
  if(/[\r\n]/.test(String(values.contactName??'').trim()))errors.contactName='Enter the contact name on one line.';
  const short=shortDescriptionState(values.shortDescription??'');if(short.error)errors.shortDescription=short.error;
@@ -34,6 +69,14 @@ export function setupErrors(form){
   field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),id].filter(Boolean).join(' '));
   const clear=()=>{error.hidden=true;error.textContent='';field.removeAttribute('aria-invalid');};
   field.addEventListener('input',clear);
+  if(contactFields.includes(field.name))field.addEventListener('blur',()=>{
+   const message=field.required&&!field.value.trim()?'Please complete this field.':contactError(field.name,field.value);
+   if(message){
+    error.textContent=message;error.hidden=false;field.setAttribute('aria-invalid','true');return;
+   }
+   clear();
+   if(['website','store'].includes(field.name))field.value=webAddress(field.value);
+  });
   if(Object.hasOwn(linkPlatforms,field.name))field.addEventListener('blur',()=>{
    const url=vendorLink(field.name,field.value);
    if(url===null){

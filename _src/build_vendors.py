@@ -101,8 +101,24 @@ def vendor_jsonld(v, name, slug, hero_image, desc):
     return '<script type="application/ld+json">\n' + json.dumps(graph, indent=2, ensure_ascii=False) + "\n</script>\n"
 
 
-def render_markdownish(text):
-    lines = text.splitlines()
+def product_lines(text):
+    # Treat only a whole block of short labels as a list. Keep prose and
+    # explicitly marked Markdown lists in the existing renderer.
+    for block in re.split(r"(?m)(^[ \t]*\n)", text):
+        items = block.splitlines()
+        if len(items) > 1 and all(
+            0 < len(item.strip()) <= 48 and len(item.split()) <= 6
+            and not item.strip().startswith(("- ", "* ", "• "))
+            and not item.rstrip().endswith((".", "!", "?", ",", ":", ";"))
+            for item in items
+        ):
+            yield from ("- " + item for item in items)
+        else:
+            yield from items
+
+
+def render_markdownish(text, products=False):
+    lines = product_lines(text) if products else text.splitlines()
     out = []
     in_list = False
 
@@ -113,7 +129,7 @@ def render_markdownish(text):
             if in_list:
                 out.append("</ul>")
                 in_list = False
-            out.append("<p></p>")
+            out.append("<br>")
             continue
 
         if line.startswith("- ") or line.startswith("* "):
@@ -139,6 +155,9 @@ with open(BUILD_JSON, encoding="utf-8") as f:
 # Identity ingestion is independent of annual directory/publication eligibility.
 identity_vendors = data["vendors"]
 for vendor in identity_vendors:
+    phone = (vendor.get("public_phone") or "").strip()
+    if not re.fullmatch(r"(?:\([2-9][0-9]{2}\)|[2-9][0-9]{2})[ .-]*[2-9][0-9]{2}[ .-]*[0-9]{4}", phone):
+        vendor["public_phone"] = ""
     for field in (*DOMAINS, 'website', 'store'):
         if field in vendor:vendor[field] = vendor_link(field, vendor[field])
 directory_vendors = [v for v in identity_vendors
@@ -286,7 +305,7 @@ for v in regular_vendors:
                     content=content_file.read()
                 if content.strip():
                     f.write(f'<section class="vendor-profile-section"><h3>{heading}</h3>\n')
-                    f.write(render_markdownish(content))
+                    f.write(render_markdownish(content, products=filename=="products.txt"))
                     f.write('\n</section>\n')
 
         # Contact & Links block

@@ -129,7 +129,8 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
     <p id="payment-explanation">Pay securely by credit or debit card without a PayPal account. Card fields are hosted by PayPal. Registration is confirmed only after payment is verified.</p>
     <div id="embedded-payment" hidden>
       <h3>Credit or debit card</h3>
-      <label>Cardholder name <span class="field-requirement">Optional</span> <input id="cardholder-name" autocomplete="cc-name"></label>
+      <label>Cardholder name <span class="field-requirement">Optional</span> <input id="cardholder-name" autocomplete="cc-name" aria-describedby="card-name-error"></label>
+      <p id="card-name-error" class="field-error" role="status" hidden>Enter the name as shown on your card, or leave it blank.</p>
       <label id="card-number-label">Card number <span class="field-requirement">Required for card payment</span></label><div id="card-number" class="card-field" aria-labelledby="card-number-label"></div>
       <div class="card-row">
         <div><label id="card-expiry-label">Expiration date <span class="field-requirement">Required for card payment</span></label><div id="card-expiry" class="card-field" aria-labelledby="card-expiry-label"></div></div>
@@ -162,4 +163,4 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
   </section>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
-<script type="module" src="/booktest/booking.js?v=archive-match"></script>
+<script type="module" src="/booktest/booking.js?v=vendor-contact"></script>
