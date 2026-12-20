@@ -285,7 +285,8 @@ def review_orders(dry_run=False,interactive=False):
             if not dry_run and not review.get('notices',{}).get('rejection'):bridge('send',id=order['id'],kind='rejection')
             continue
         if review.get('state') in ('applied','published','rejected','awaiting_publication'):continue
-        print(f"\nSANDBOX {order['customer']['name']} — {order['customer']['email']}\n${order['quote']['amountMinor']/100:.2f}; capture {order.get('captureId','No payment — page only')}\nRequested: {', '.join(order['quote']['dates']) or 'Page changes only'}\nOrder {order['id']}")
+        if dry_run or review:
+            print(bridge('summary',order=order,plan=review.get('plan')))
         if dry_run:print('Pending automatic approval; dry run made no changes.');continue
         if review.get('state')=='refund_requested':
             if not interactive:raise RuntimeError('Unresolved refund requires explicit reconciliation; build stopped')
@@ -299,9 +300,7 @@ def review_orders(dry_run=False,interactive=False):
             imported=already_paid(planning,order)
             if order.get('captureId') and not imported:raise RuntimeError('Payment absent from DOWNLOAD orders; no historical order will be recreated')
             plan=make_plan(order,formatted[0],formatted[1:],raw[1:],imported=imported)
-            print('Vendor page:',plan['oldSlug'],'→',plan['slug'])
-            if order.get('kind')!='page_change':print('DOWNLOAD orders: one Paid line per requested date, keyed by this order ID, date SKU and verified Order Email. Planning formulas remain unchanged.')
-            for change in plan['updates']+plan['files']:print(f"{change.get('header',change.get('filename'))}:\n  Previous: {change['before']}\n  Proposed: {change['after']}")
+            print(bridge('summary',order=order,plan=plan))
             choice=input('[a] APPROVE and record these changes, [r] Reject & refund, [Enter] Leave pending: ').strip().lower() if interactive else 'a'
             if choice=='r':
                 if order.get('kind')=='page_change':
