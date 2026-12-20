@@ -39,11 +39,28 @@ try{
  const field=()=>({render:selector=>{const frame=document.createElement('iframe');document.querySelector(selector).append(frame);frame.focus();},close(){}});
  window.paypal={CardFields:()=>({isEligible:()=>true,NumberField:field,ExpiryField:field,CVVField:field}),Buttons:()=>({render(){},close(){}}),FUNDING:{PAYPAL:'paypal'}};
  document.head.append=s=>s.onload();
+ const mobile=innerWidth<=1050;
+ const menu=document.querySelector(mobile?'.mobile-nav .dates-dropdown':'.site-nav .dates-dropdown');
+ if(mobile){
+  document.querySelector('.menu-toggle').click();
+  document.querySelector('.mobile-dates summary').click();
+ }else menu.previousElementSibling.focus();
+ const links=[...menu.querySelectorAll('a')];
+ check(links.length===13&&links.every(a=>a.pathname.endsWith('-2027/')&&a.offsetHeight),'2027 Dates menu');
+ const bounds=menu.getBoundingClientRect();
+ check(bounds.left>=0&&bounds.right<=innerWidth,'Dates menu overflow');
+ if(mobile)document.querySelector('.menu-close').click();
+ else menu.previousElementSibling.blur();
+ const [pass,individual]=[...document.querySelectorAll('.registration-cards section')].map(e=>e.getBoundingClientRect());
+ check(Math.abs(pass.width-individual.width)<1&&(innerWidth<=800?pass.bottom<individual.top:pass.top===individual.top&&pass.right<individual.left),'card layout');
+ check(rect('manage-vendor').top>=individual.bottom&&rect('vendor-policies').top>rect('manage-vendor').bottom,'landing order');
+ check(document.documentElement.scrollWidth<=innerWidth,'landing overflow');
+ check(el('booking-heading').textContent==='2027 Craft Fair Vendor Registration'&&!/advance|[$]40|[$]50|increase/.test(el('booking-options').textContent),'pricing copy');
  const top=['booking-heading','season-option','individual-option','2027-pricing'];
  const positions=top.map(id=>[rect(id).top+scrollY,rect(id).left]);
  const stable=()=>check(top.every((id,i)=>rect(id).width>0&&Math.abs(rect(id).top+scrollY-positions[i][0])<2&&Math.abs(rect(id).left-positions[i][1])<2),'landing moved');
  check(rect('vendor-policies').height>0&&el('vendor-booking').hidden,'initial FAQ');
- click(innerWidth<600?'season-option':'manage-vendor');
+ click(innerWidth<600?'season-option':innerWidth===1300?'manage-vendor':'individual-option');
  stable();
  check(!rect('vendor-policies').height&&!el('vendor-booking').hidden&&!el('back-options')&&!el('option-summary'),'FAQ replacement');
  check(document.activeElement===el('registration-title')&&rect('registration-title').top>=0&&rect('registration-title').bottom<innerHeight,'registration position');
@@ -151,7 +168,7 @@ with tempfile.TemporaryDirectory() as directory:
     Path('test.html').write_text(html.replace('</body>',script+'</body>'))
     with http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        for width in (390,430,431,432,433,434,1300,1301):
+        for width in (390,430,431,432,433,434,820,1051,1300,1301):
             Path('index.html').write_text(f'<iframe width="{width}" height="800" src="/test.html"></iframe><script>window.onload=()=>document.body.textContent=document.querySelector("iframe").contentDocument.body.textContent</script>')
             with tempfile.TemporaryDirectory() as profile:
                 result=subprocess.run([chrome,'--headless','--disable-background-networking','--no-first-run','--user-data-dir='+profile,'--window-size=1400,930','--dump-dom',f'http://127.0.0.1:{server.server_port}/'],capture_output=True,text=True,timeout=12,check=True)

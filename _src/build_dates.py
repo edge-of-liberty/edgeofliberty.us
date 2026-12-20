@@ -205,7 +205,7 @@ sorted_dates = sorted(
 
 
 # Build date lists for navigation and homepage.
-# Homepage shows only today/future dates; dropdown keeps past dates, moved below upcoming dates.
+# Keep all years for event pages and homepage history. Only the Dates menu is seasonal.
 today = date.today()
 date_links = []
 upcoming_date_links = []
@@ -222,7 +222,7 @@ for slug, date_info in sorted_dates:
     else:
         upcoming_date_links.append(link)
 
-dropdown_date_links = upcoming_date_links + past_date_links
+dropdown_date_links = [link for link in date_links if slug_to_date(link[0]).year == 2027]
 next_craft_fair = upcoming_date_links[0] if upcoming_date_links else None
 
 next_vendor_booking = None

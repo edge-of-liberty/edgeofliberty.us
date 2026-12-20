@@ -176,7 +176,12 @@ class RenderingTests(unittest.TestCase):
             self.assertIn('unable to attend',(root/'october-18-2026/index.html').read_text())
             self.assertIn('/v/261101',(root/'november-01-2026/index.html').read_text())
             self.assertNotIn('/book/',upcoming)
-            self.assertNotIn('/book/',(root/'_includes/dates_dropdown.html').read_text())
+            menu=(root/'_includes/dates_dropdown.html').read_text()
+            self.assertNotIn('/book/',menu)
+            self.assertNotIn('-2026/',menu)
+            self.assertEqual(menu.count('<li>'),13)
+            for slug in data['dates']:
+                if slug.endswith('2027'):self.assertIn(f'href="/{slug}/"',menu)
             self.assertNotIn('/book/',body)
         css=(ROOT/'css/site.css').read_text()
         self.assertIn('grid-template-columns: repeat(2, minmax(0, 1fr))',css)
@@ -201,7 +206,9 @@ class BookingInfoTests(unittest.TestCase):
         self.assertIn('layout: default',text)
         url='https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space/v/27SEASON'
         self.assertEqual(text.count(url),1)
-        self.assertIn('{% if include.registration %}#vendor-booking{% else %}'+url+'{% endif %}',shared)
+        self.assertIn('href="'+url+'"',shared)
+        self.assertIn('{% if include.registration %}\n  {% include registration-options.html %}\n  {% else %}',shared)
+        self.assertNotIn(url,(ROOT/'_includes/registration-options.html').read_text())
         self.assertIn('Get Your 2027 Season Pass</a>',text)
 
 

@@ -9,18 +9,17 @@
     #booking-options, #vendor-booking {overflow-wrap:anywhere}
   }
 </style>
+  {% if include.registration %}
+  {% include registration-options.html %}
+  {% else %}
   <h1 id="booking-heading" tabindex="-1" style="scroll-margin-top:6rem">2027 Vendor Spaces</h1>
   <div id="booking-options">
-  {% if include.registration %}
-  <h2>Already registered?</h2>
-  <p>Enter and verify your email address again to update your vendor page information or book additional fair dates. You can submit page updates without making another purchase.</p>
-  <button type="button" id="manage-vendor" class="date-booking-button">Manage my registration</button>
-  {% endif %}
   <h2>Season Pass — All 13 Fairs: $250</h2>
   <p><strong>Get 3 events FREE!</strong></p>
-  <p><a id="season-option" class="date-booking-button" href="{% if include.registration %}#vendor-booking{% else %}https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space/v/27SEASON{% endif %}">Get Your 2027 Season Pass</a></p>
+  <p><a id="season-option" class="date-booking-button" href="https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space/v/27SEASON">Get Your 2027 Season Pass</a></p>
   <h2>Individual Fair: $25 when booked in advance</h2>
-  <p><button type="button" id="individual-option" class="date-booking-button"{% unless include.registration %} aria-haspopup="dialog"{% endunless %}>Reserve Individual Fair Dates</button></p>
+  <p><button type="button" id="individual-option" class="date-booking-button" aria-haspopup="dialog">Reserve Individual Fair Dates</button></p>
   {% include vendor-season-2027.html compact=true %}
   <p><strong>Questions about participating? <a href="/craft-fairs/#account-email">Read our Vendor Registration FAQ.</a></strong></p>
   </div>
+  {% endif %}

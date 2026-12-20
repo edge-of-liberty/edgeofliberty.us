@@ -572,7 +572,8 @@ footer {
   display: block;
 }
 
-/* Prevent right-edge overflow on last menu */
+/* Keep the Dates and Info menus inside the right edge of the viewport. */
+.site-nav .nav-dropdown .dates-dropdown,
 .nav-dropdown:last-child .dropdown-menu,
 .nav-dropdown:last-child .nav-dropdown-list {
   right: 0;
@@ -887,6 +888,22 @@ footer {
 body.menu-open .mobile-menu {
   display: block;
 }
+
+/* Keep the date list inside the scrollable mobile menu on touch devices. */
+.mobile-nav:has(.mobile-dates) {flex-wrap:wrap;align-items:baseline}
+.mobile-dates summary {cursor:pointer;min-height:44px;padding:.5rem}
+.mobile-dates[open] {flex-basis:100%}
+.mobile-dates[open] .dates-dropdown {
+  display:block;
+  position:static;
+  width:100%;
+  max-width:none;
+  min-width:0;
+  max-height:none;
+  list-style:none;
+  padding:.5rem 0;
+}
+.mobile-dates .dates-dropdown a {min-height:44px}
 
 /* Prevent background scroll when menu open */
 body.menu-open {
