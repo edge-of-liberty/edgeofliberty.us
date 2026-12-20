@@ -31,6 +31,22 @@ class ReviewTests(unittest.TestCase):
         order['customer']['instagram']='bad handle'
         with self.assertRaisesRegex(RuntimeError,'Invalid vendor link'):orders.make_plan(order,HEADERS,[row],[row])
 
+    def test_confirmed_archive_edits_keep_slug_and_detect_stale_text(self):
+        order,_=fixture()
+        order.update(mode='sandbox',returning=False,participated='no',historicalSlug='original',review='edit',
+                     previousProfile={'description':'Old','products':'Goods'})
+        with tempfile.TemporaryDirectory() as root:
+            folder=Path(root)/'original';folder.mkdir()
+            (folder/'index.html').write_text('Published')
+            (folder/'description.txt').write_text('Old')
+            (folder/'products.txt').write_text('Goods')
+            plan=orders.make_plan(order,HEADERS,[],[],root=root)
+            self.assertEqual((plan['slug'],plan['oldSlug']),('original','original'))
+            self.assertEqual([x['filename'] for x in plan['files']],['description.txt'])
+            (folder/'description.txt').write_text('Organizer edit')
+            with self.assertRaisesRegex(RuntimeError,'Page text changed'):
+                orders.make_plan(order,HEADERS,[],[],root=root)
+
     def test_historical_page_reuse_preserves_files_and_rejects_duplicate_row(self):
         order,row=fixture()
         order.update(mode='sandbox',returning=False,participated='no',historicalSlug='original')

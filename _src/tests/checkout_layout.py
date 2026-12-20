@@ -13,9 +13,16 @@ try{
  const dates=Array.from({length:13},(_,i)=>'2027-05-'+String(i+10));
  const profile={token:'fixture',vendor:{name:'Shop',profile:{shortDescription:'Local handmade crafts'}},confirmedEmail:'fixture@example.org',
   existing:{annual:false,dates:[]},dates,offers:Object.fromEntries(dates.map(d=>[d,{amountMinor:2500}])),passMinor:25000};
+ const historical=innerWidth===430;
+ if(historical){
+  profile.vendor=null;
+  profile.historical={name:'Divine Dining Tarot',slug:'divine-dining-tarot',pageUrl:'https://www.edgeofliberty.us/divine-dining-tarot/',version:'fixture',
+    profile:{contactName:'Example',description:'Original text',shortDescription:'Tarot card reader'}};
+ }
  window.fetch=async(url,opt)=>{
   const input=JSON.parse(opt.body||'{}'),key=url.split('/').pop();
   const data={'page-changes':{id:'fixture',state:'submitted',quote:{amountMinor:0}},challenge:{challenge:'fixture'},verify:profile,'payment-config':{clientId:'mock',mode:'sandbox',currency:'USD'}};
+  if(historical&&key==='quote')check(input.confirmHistorical==='yes'&&input.review==='edit'&&input.historicalVersion==='fixture','review payload');
   if(key==='quote')data.quote={annual:input.annual,dates:input.annual?dates:input.dates,previousDates:[],
    items:input.annual?[{label:'Pass',amountMinor:25000}]:input.dates.map(date=>({date,amountMinor:2500})),amountMinor:input.annual?25000:input.dates.length*2500};
   check(data[key],'unexpected API request');return {ok:true,json:async()=>data[key]};
@@ -35,8 +42,21 @@ try{
  el('email-form').requestSubmit();await flush();check(document.activeElement===el('code-title'),'code focus');el('code-form').elements.code.value='123456';el('code-form').requestSubmit();await flush();
  const form=el('registration-form');
  check(document.activeElement===el('welcome')&&form.elements.annual.checked===(innerWidth<600),'verified intent');
+ if(historical)check(form.elements.description.value==='Original text','missing published text');
  click('individual-option');
- click('edit-profile');form.elements.description.value='Unsaved edits';
+ if(!historical)click('edit-profile');
+ form.elements.description.value='Unsaved edits';
+ if(historical){
+  check(el('participation').hidden&&!el('questionnaire').hidden&&el('welcome').textContent.includes('Divine Dining Tarot'),'automatic return');
+  check(el('confirmed-email').textContent.includes('Email verified successfully.')&&form.elements.contactName.value==='Example','verified prefill');
+  const firstDate=el('dates').querySelector('input');firstDate.click();
+  check(el('review-order').disabled,'confirmation missing');
+  form.elements.confirmHistorical.click();
+  check(!el('review-order').disabled,'confirmation not accepted');
+  form.elements.description.dispatchEvent(new Event('input',{bubbles:true}));
+  check(el('review-order').disabled&&!form.elements.confirmHistorical.checked,'review invalidation');
+  form.elements.confirmHistorical.click();firstDate.click();
+ }
  const boxes=()=>[...el('dates').querySelectorAll('input')];
  boxes()[0].click();click('season-option');
  check(form.elements.annual.checked&&boxes().every(b=>b.disabled)&&form.elements.description.value==='Unsaved edits','pass switch');
@@ -55,8 +75,8 @@ try{
  click('edit');el('registration-form').elements.annual.click();check(!boxes().some(b=>b.checked),'selections not cleared');
  boxes()[0].click();click('review-order');await flush();click('season-option');
  check(!form.hidden&&form.elements.annual.checked&&form.elements.description.value==='Unsaved edits','switch from review');
- click('choose-page');click('review-order');await flush();stable();
- check(!el('result').hidden&&document.activeElement===el('result-title'),'confirmation '+el('notice').textContent);
+ if(!historical){click('choose-page');click('review-order');await flush();stable();
+ check(!el('result').hidden&&document.activeElement===el('result-title'),'confirmation '+el('notice').textContent);}
  document.body.textContent='PASS';
 }catch(e){document.body.textContent='FAIL '+e.message}
 </script>"""
@@ -74,7 +94,7 @@ with tempfile.TemporaryDirectory() as directory:
     Path('test.html').write_text(html.replace('</body>',script+'</body>'))
     with http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        for width in (390,1300):
+        for width in (390,430,1300):
             Path('index.html').write_text(f'<iframe width="{width}" height="800" src="/test.html"></iframe><script>window.onload=()=>document.body.textContent=document.querySelector("iframe").contentDocument.body.textContent</script>')
             with tempfile.TemporaryDirectory() as profile:
                 result=subprocess.run([chrome,'--headless','--disable-background-networking','--no-first-run','--user-data-dir='+profile,'--window-size=1400,930','--dump-dom',f'http://127.0.0.1:{server.server_port}/'],capture_output=True,text=True,timeout=12,check=True)

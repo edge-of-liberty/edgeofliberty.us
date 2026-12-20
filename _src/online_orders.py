@@ -119,7 +119,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     identity_readonly=not new and any(str(cell(raw,idx[h])).startswith('=') for h in ('Company','slug'))
     reuse=order.get('historicalSlug')
     if reuse:
-        if not new or order.get('mode')!='sandbox' or order['review']!='good' or not PATTERN.fullmatch(reuse) or not (Path(root)/reuse/'index.html').is_file() or reuse in aliases_load(root):
+        if not new or order.get('mode')!='sandbox' or order['review'] not in ('good','edit') or not PATTERN.fullmatch(reuse) or not (Path(root)/reuse/'index.html').is_file() or reuse in aliases_load(root):
             raise RuntimeError('Historical vendor page changed; review identity before publication')
         old_slug=reuse
     proposed=customer['name'] if new or order['review']!='good' and not identity_readonly else str(cell(row,idx['Company']))
@@ -169,7 +169,8 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
             before=source.read_text() if source.exists() else None
             after=customer.get(key,'')
             previous=order.get('previousProfile') or {}
-            if not new and key in previous:
+            if reuse and key not in previous:raise RuntimeError('Missing historical page text; review before applying')
+            if (not new or reuse) and key in previous:
                 if previous[key]==after:continue
                 if (before or '') not in (previous[key],after):raise RuntimeError('Page text changed since submission; review before applying')
             if before!=after:files.append({'filename':filename,'before':before,'after':after})
