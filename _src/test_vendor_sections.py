@@ -8,6 +8,22 @@ import unittest
 
 GENERATOR=Path(__file__).with_name('build_vendors.py')
 class VendorSectionsTests(unittest.TestCase):
+    def test_only_current_participants_in_menu_but_keep_historical_pages_and_home(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            vendors=[dict(name=name,slug=name,dates=[],participation={'2026':past,'2027':now})
+                     for name,past,now in [('past',True,False),('both',True,True),('current',False,True)]]
+            data=root/'build.json'
+            data.write_text(json.dumps(dict(vendors=vendors,years=[2026,2027],dates={})))
+            subprocess.run([sys.executable,str(GENERATOR),str(root),str(data)],check=True,capture_output=True)
+            menu=(root/'_includes/vendors_dropdown.html').read_text()
+            home=(root/'_includes/home_vendors.html').read_text()
+            for v in vendors:
+                link='/'+v['slug']+'/'
+                self.assertEqual(link in menu,v['participation']['2027'])
+                self.assertIn(link,home)
+                self.assertTrue((root/v['slug']/'index.html').exists())
+
     def render(self,description,products,public=None):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);vendor=root/'fixture';vendor.mkdir()

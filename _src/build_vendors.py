@@ -166,11 +166,13 @@ dropdown_path = os.path.join(includes_dir, "vendors_dropdown.html")
 
 sorted_vendors = sorted([v for v in directory_vendors if v.get("type") != "Sponsor"], key=lambda v: v["name"].lower())
 
+vendors_2027 = [v for v in sorted_vendors if v.get("participation", {}).get("2027")]
+
 with open(dropdown_path, "w", encoding="utf-8") as df:
     df.write('<div class="dropdown-menu dropdown-scroll">\n')
     df.write('<a href="/book/" target="_top" rel="noopener">Become a Vendor</a>\n')
     df.write('<div class="dropdown-divider"></div>\n')
-    for v in sorted_vendors:
+    for v in vendors_2027:
         df.write(f'<a href="/{html_attr(v["slug"])}/">{html_text(v["name"])}</a>\n')
     df.write('</div>\n')
 
@@ -178,7 +180,6 @@ with open(dropdown_path, "w", encoding="utf-8") as df:
 home_vendors_path = os.path.join(includes_dir, "home_vendors.html")
 
 with open(home_vendors_path, "w", encoding="utf-8") as hf:
-    vendors_2027 = [v for v in sorted_vendors if v.get("participation", {}).get("2027")]
     other_vendors = [v for v in sorted_vendors if v not in vendors_2027]
     groups = [("Our 2027 Craft Fair Vendors", vendors_2027),
               ("Other Craft Fair Vendors", other_vendors)] if data.get("years") else [("Our Craft Fair Vendors", sorted_vendors)]

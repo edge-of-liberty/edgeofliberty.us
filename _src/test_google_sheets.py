@@ -219,6 +219,9 @@ class AcquisitionTests(unittest.TestCase):
                 self.assertNotIn(vendor['name'], sponsors)
             for filename in ['vendors_dropdown.html', 'home_vendors.html']:
                 rendered = (root / '_includes' / filename).read_text()
+                if filename=='vendors_dropdown.html':
+                    self.assertFalse(any(v['name'] in rendered for v in parsed['vendors']))
+                    continue
                 positions = [rendered.index(v['name']) for v in sorted(normal, key=lambda v: v['name'].lower())]
                 self.assertEqual(positions, sorted(positions))
                 self.assertNotIn('Zulu Sponsor', rendered)

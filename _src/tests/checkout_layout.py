@@ -64,8 +64,12 @@ try{
   check(el('confirmed-email').textContent.includes('Email verified successfully.')&&form.elements.contactName.value==='Example','verified prefill');
   const firstDate=el('dates').querySelector('input');firstDate.click();
   check(el('review-order').disabled,'confirmation missing');
+  const label=el('historical-review'),parts=[label,label.querySelector('.field-requirement')];
+  const redBold=part=>getComputedStyle(part).color==='rgb(163, 25, 25)'&&getComputedStyle(part).fontWeight==='700';
+  check(parts.every(redBold),'unchecked confirmation styling');
   form.elements.confirmHistorical.click();
   check(!el('review-order').disabled,'confirmation not accepted');
+  check(!parts.some(redBold),'checked confirmation styling');
   form.elements.description.dispatchEvent(new Event('input',{bubbles:true}));
   check(el('review-order').disabled&&!form.elements.confirmHistorical.checked,'review invalidation');
   form.elements.confirmHistorical.click();firstDate.click();
