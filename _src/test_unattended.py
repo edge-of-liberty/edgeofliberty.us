@@ -44,6 +44,19 @@ class RemoteTests(unittest.TestCase):
         script=Path(__file__).with_name('unattended.sh').resolve()
         subprocess.run(['/bin/bash','-ec','ROOT=$PWD; source "$1"; ! read answer; test "$GIT_TERMINAL_PROMPT" = 0; test "$GH_PROMPT_DISABLED" = 1; [[ "$GIT_SSH_COMMAND" == *BatchMode=yes* ]]','bash',str(script)],env={'PATH':'/usr/bin:/bin'},input=b'no\n',check=True)
 
+    def test_credentials_are_scoped_to_local_runs(self):
+        script=Path(__file__).with_name('unattended.sh').resolve()
+        for runner in ('true','false'):
+            env=dict(PATH='/usr/bin:/bin',HOME='/tmp/example',GITHUB_ACTIONS=runner,
+                     AWS_PROFILE='default',AWS_DEFAULT_PROFILE='other',AWS_SESSION_TOKEN='fixture',
+                     AWS_ACCESS_KEY_ID='fixture',AWS_SECRET_ACCESS_KEY='fixture')
+            check = ('test "$AWS_SESSION_TOKEN" = fixture && test "$AWS_PROFILE" = default'
+                     if runner=='true' else
+                     'test "$AWS_PROFILE" = eol-local-publisher && test "$AWS_REGION" = us-east-2 && '
+                     'test "$AWS_SHARED_CREDENTIALS_FILE" = "$HOME/.aws/credentials" && '
+                     'test -z "${AWS_DEFAULT_PROFILE-}${AWS_SESSION_TOKEN-}${AWS_ACCESS_KEY_ID-}${AWS_SECRET_ACCESS_KEY-}"')
+            subprocess.run(['/bin/bash','-euc','ROOT=$PWD; source "$1"; '+check,'bash',str(script)],env=env,check=True)
+
     def test_counts_are_consumed_once(self):
         with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,EOL_COUNTS=tmp+'/counts'):
             count('mail',2);count('online',1)
