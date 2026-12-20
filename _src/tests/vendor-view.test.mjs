@@ -38,6 +38,15 @@ test('payment status appears for unresolved paid transactions only',()=>{
  assert.equal(confirmationView({...result,state:'pending_capture',quote:{amountMinor:0}}).checkPayment,false);
  assert.equal(confirmationView({...result,state:'awaiting_approval'}).manage,false);
 });
+test('paid confirmations stay on the receipt while other registration actions remain available',()=>{
+ const result={mode:'sandbox',state:'paid',quote:{amountMinor:2500}};
+ const view=confirmationView(result);
+ assert.equal(view.manage,false);
+ assert.equal(view.checkPayment,false);
+ assert.equal(view.title,'Thank you! Your payment was received.');
+ for(const state of ['failed','expired','cancelled'])assert.equal(confirmationView({...result,state}).manage,true);
+ assert.equal(confirmationView({...result,mode:'complimentary',quote:{amountMinor:0}}).manage,true);
+});
 test('manage registration retains verified session but clears completed checkout',()=>{
  const values=new Map([['registration',JSON.stringify({token:'old',registration:'paid-order'})]]);
  const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};

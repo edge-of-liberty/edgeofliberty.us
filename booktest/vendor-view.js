@@ -11,7 +11,7 @@ export function confirmationView(result){
  const pageOnly=result.state==='submitted'&&result.quote.amountMinor===0;
  const payment=result.quote.amountMinor>0&&result.mode!=='complimentary'&&!pageOnly;
  const confirmation=result.state==='paid'?'Check your email for your booking confirmation.':'';
- return {pageOnly,payment,confirmation,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:['paid','submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?"Thank you! Your payment was received.":({failed:'Your payment was not completed.',expired:'This checkout has expired.',cancelled:'Your unpaid checkout was cancelled.',review:'Your payment needs a closer look.',awaiting_approval:'Your payment is not complete yet.',capturing:'We’re confirming your payment.'}[result.state]||'We’re checking your registration.')};
+ return {pageOnly,payment,confirmation,checkPayment:payment&&!['paid','cancelled','expired'].includes(result.state),manage:(result.state==='paid'&&!payment)||['submitted','cancelled','expired','failed'].includes(result.state),title:pageOnly?'Your page changes have been submitted for review.':result.state==='paid'?"Thank you! Your payment was received.":({failed:'Your payment was not completed.',expired:'This checkout has expired.',cancelled:'Your unpaid checkout was cancelled.',review:'Your payment needs a closer look.',awaiting_approval:'Your payment is not complete yet.',capturing:'We’re confirming your payment.'}[result.state]||'We’re checking your registration.')};
 }
 // A stored receipt is a recovery reference, never the next checkout's order.
 export function reviewRegistration(saved,params){
