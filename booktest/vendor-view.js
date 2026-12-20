@@ -48,3 +48,23 @@ export function focusWelcome(heading){
  heading.focus({preventScroll:true});
  heading.scrollIntoView({block:'start',behavior:'instant'});
 }
+
+// Mirror _src/parse_csv.py slugify only for finding a public link after email verification.
+export function archiveLink(name, links){
+ const slug=name.normalize('NFKD').replace(/[^\x00-\x7f]|&/g,'').toLowerCase()
+  .replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+ if(!slug)return null;
+ const expected='https://blog.edgeofliberty.us/'+slug;
+ return links.find(url=>url===expected||url===expected+'/')||null;
+}
+
+export async function previousPage(prior){
+ if(!prior?.name||prior.pageUrl||prior.needsOrganizerReview)return null;
+ try{
+  const response=await fetch('/404.html',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(4000)});
+  if(!response.ok)return null;
+  const template=document.createElement('template');
+  template.innerHTML=await response.text();
+  return archiveLink(prior.name,Array.from(template.content.querySelectorAll('.old-site-links a[href]'),a=>a.getAttribute('href')));
+ }catch{return null;} // An unavailable directory must never block registration.
+}

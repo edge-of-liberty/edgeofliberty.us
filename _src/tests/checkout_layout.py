@@ -1,5 +1,5 @@
 """Run with the temporary Jekyll destination as argument. No external requests."""
-import http.server, os, shutil, subprocess, sys, tempfile, threading
+import base64, http.server, os, shutil, subprocess, sys, tempfile, threading
 from pathlib import Path
 
 site = Path(sys.argv[1]).resolve()
@@ -21,7 +21,14 @@ try{
   profile.historical={needsOrganizerReview:conflict,name:'Divine Dining Tarot',slug:'divine-dining-tarot',pageUrl:'https://www.edgeofliberty.us/divine-dining-tarot/',version:'fixture',
     profile:{contactName:'Example',description:'Original text',shortDescription:'Tarot card reader'}};
  }
+ const newPage=[432,433,434,1301].includes(innerWidth),linked=[433,1301].includes(innerWidth);
+ let reads=0;
+ if(newPage){
+  profile.vendor=null;
+  if(innerWidth!==432)profile.historical={name:linked?'Bighorn Burnings':'No matching entry',pageUrl:null,profile:{contactName:'Old contact'}};
+ }
  window.fetch=async(url,opt)=>{
+  if(url==='/404.html'){reads++;return {ok:true,text:async()=>atob('LEGACY_FIXTURE')};}
   const input=JSON.parse(opt.body||'{}'),key=url.split('/').pop();
   const data={'page-changes':{id:'fixture',state:'submitted',quote:{amountMinor:0}},challenge:{challenge:'fixture'},verify:profile,'payment-config':{clientId:'mock',mode:'sandbox',currency:'USD'}};
   if(historical&&key==='quote')check(input.confirmHistorical==='yes'&&input.review==='edit'&&input.historicalVersion==='fixture','review payload');
@@ -44,9 +51,27 @@ try{
  el('email-form').requestSubmit();await flush();check(document.activeElement===el('code-title'),'code focus');el('code-form').elements.code.value='123456';el('code-form').requestSubmit();await flush();
  const form=el('registration-form');
  check(document.activeElement===el('welcome')&&form.elements.annual.checked===(innerWidth<600),'verified intent');
+ check(reads===(newPage&&profile.historical?1:0),'directory scope');
+ if(newPage){
+  const prior=profile.historical,link=el('historic-link');
+  check(!form.hidden&&!el('participation')&&!el('questionnaire').hidden,'direct registration');
+  check(form.elements.name.value===(prior?.name||'')&&!form.elements.contactName.value&&el('confirmed-email').textContent.includes(profile.confirmedEmail),'prefill');
+  check(form.elements.confirmHistorical.required===!!prior&&(!prior||el('review-order').disabled),'confirmation');
+  check(el('historic-info').hidden===!linked&&el('welcome').textContent===(linked?'Welcome back!':'Tell us about your business'),'archive message');
+  if(linked){
+   check(link.href==='https://blog.edgeofliberty.us/bighorn-burnings'&&link.relList.contains('noopener'),'archive destination');
+   form.elements.contactName.value='In progress';
+   let target;
+   link.onclick=e=>{e.preventDefault();target=e.currentTarget.target;};
+   link.click();
+   check(target==='_blank'&&!form.hidden&&form.elements.contactName.value==='In progress'&&form.elements.annual.checked===(innerWidth<600),'registration retained');
+  }
+  check(document.documentElement.scrollWidth<=innerWidth,'registration overflow');
+  document.body.textContent='PASS';return;
+ }
  if(historical){
   check(el('welcome').textContent==="Welcome back, Divine Dining Tarot! Please review and confirm your existing vendor information before completing your purchase.",'welcome message');
-  check(el('participation').hidden&&!el('questionnaire').hidden,'no lookup');
+  check(!el('participation')&&!el('questionnaire').hidden,'no lookup');
   check(form.elements.description.value===profile.historical.profile.description&&!!form.elements.description.value,'missing published text');
   check(form.elements.contactName.value===profile.historical.profile.contactName&&!form.elements.contactName.readOnly,'contact prefill');
   if(conflict){
@@ -60,7 +85,7 @@ try{
  if(!historical)click('edit-profile');
  form.elements.description.value='Unsaved edits';
  if(historical){
-  check(el('participation').hidden&&!el('questionnaire').hidden&&el('welcome').textContent.includes('Divine Dining Tarot'),'automatic return');
+  check(!el('participation')&&!el('questionnaire').hidden&&el('welcome').textContent.includes('Divine Dining Tarot'),'automatic return');
   check(el('confirmed-email').textContent.includes('Email verified successfully.')&&form.elements.contactName.value==='Example','verified prefill');
   const firstDate=el('dates').querySelector('input');firstDate.click();
   check(el('review-order').disabled,'confirmation missing');
@@ -98,6 +123,7 @@ try{
 })();
 }catch(e){document.body.textContent='FAIL '+e.message}
 </script>"""
+script=script.replace("LEGACY_FIXTURE",base64.b64encode((site/"404.html").read_bytes()).decode())
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
     def copyfile(self,*args):
@@ -112,7 +138,7 @@ with tempfile.TemporaryDirectory() as directory:
     Path('test.html').write_text(html.replace('</body>',script+'</body>'))
     with http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        for width in (390,430,431,1300):
+        for width in (390,430,431,432,433,434,1300,1301):
             Path('index.html').write_text(f'<iframe width="{width}" height="800" src="/test.html"></iframe><script>window.onload=()=>document.body.textContent=document.querySelector("iframe").contentDocument.body.textContent</script>')
             with tempfile.TemporaryDirectory() as profile:
                 result=subprocess.run([chrome,'--headless','--disable-background-networking','--no-first-run','--user-data-dir='+profile,'--window-size=1400,930','--dump-dom',f'http://127.0.0.1:{server.server_port}/'],capture_output=True,text=True,timeout=12,check=True)

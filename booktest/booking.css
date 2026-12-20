@@ -77,7 +77,6 @@
 #vendor-booking #cardholder-name {box-sizing:border-box}
 
 #vendor-booking #vendor-identifier {box-sizing:border-box;max-width:100%;min-height:44px}
-#vendor-booking #participation button {max-width:100%;min-height:44px;white-space:normal}
 
 #vendor-booking #historical-review:has(input:required:not(:checked)),
 #vendor-booking #historical-review:has(input:required:not(:checked)) .field-requirement {

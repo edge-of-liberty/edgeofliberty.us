@@ -39,26 +39,12 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
     <button>Verify email</button>
     <p id="verification-status" role="status"></p>
   </form>
-  <section hidden id="participation">
-    <h2 tabindex="-1" id="prior-question">Let's get you registered!</h2>
-    <p>We couldn't find a vendor registration associated with your email address.</p>
-    <p id="new-page-help">If you're new, select Start a New Vendor Page.</p>
-    <button type="button" id="create-vendor-page">Start a New Vendor Page</button>
-    <form id="find-page">
-      <label for="vendor-identifier">If you've participated before, enter either the email address you previously used or the URL of your vendor page.</label>
-      <input id="vendor-identifier" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lookup-result">
-      <button>Find My Vendor Information</button>
-    </form>
-    <p id="lookup-result" role="status"></p>
-    <form id="previous-proof" hidden>
-      <h3 id="previous-title" tabindex="-1">Check your previous inbox</h3>
-      <label>Six-digit code from your previous inbox<input id="previous-code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label>
-      <button>Verify previous email</button>
-    </form>
-    <button type="button" hidden id="continue-existing">Continue with my previous email</button>
-  </section>
   <form id="registration-form" hidden>
     <h2 id="welcome" tabindex="-1" style="scroll-margin-top:6rem">Tell us about your business</h2>
+    <div id="historic-info" hidden>
+      <p>Your previous vendor page wasn't migrated to our new website. You can open it in a new tab to copy any information you'd like into your new registration.</p>
+      <strong><a id="historic-link" target="_blank" rel="noopener noreferrer">View your previous vendor page ↗</a></strong>
+    </div>
     <section class="booking-status" aria-label="Your booking status">
       <strong id="booking-status"></strong><p id="confirmed-email"></p>
       <div id="booked-dates" class="booked-dates"></div>
@@ -176,4 +162,4 @@ description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs fo
   </section>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
-<script type="module" src="/booktest/booking.js?v=paid-confirmation"></script>
+<script type="module" src="/booktest/booking.js?v=archive-match"></script>
