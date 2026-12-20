@@ -90,19 +90,37 @@ def validate_rows(rows, year):
     return len(headers)
 
 
-def planning_values(service, config):
+def worksheet(service, config, kind):
     metadata = read_request(service.spreadsheets().get(
         spreadsheetId=config['spreadsheet_id'],
         fields='sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))'))
     matches = [sheet['properties'] for sheet in metadata.get('sheets', [])
-               if sheet['properties']['sheetId'] == config['planning_sheet_id']]
+               if sheet['properties']['sheetId'] == config[kind + '_sheet_id']]
     if len(matches) != 1:
-        raise SheetsError('Configured Planning tab ID was not found. No other tab will be substituted.')
+        raise SheetsError(f'Configured {kind.title()} tab ID was not found. No other tab will be substituted.')
     sheet = matches[0]
     grid = sheet.get('gridProperties', {})
     if not grid.get('rowCount') or not grid.get('columnCount'):
-        raise SheetsError('Planning tab must be a worksheet with a cell grid.')
+        raise SheetsError(f'{kind.title()} tab must be a worksheet with a cell grid.')
     title = "'" + sheet['title'].replace("'", "''") + "'"
+    return title, grid
+
+
+def order_values(service, config):
+    # Data-filter POSTs require write scopes. Resolve the configured ID first
+    # and use the same read-only Values API as Planning for columns A through BK.
+    title, grid = worksheet(service, config, 'orders')
+    area = f"{title}!A1:{column_name(min(63, grid['columnCount']))}{grid['rowCount']}"
+    rows = read_request(service.spreadsheets().values().get(
+        spreadsheetId=config['spreadsheet_id'], range=area,
+        majorDimension='ROWS', valueRenderOption='FORMATTED_VALUE')).get('values', [])
+    if not rows or len(rows[0]) < 7 or rows[0][2] != 'Order #' or rows[0][6] != 'Payment Status':
+        raise SheetsError('Unexpected DOWNLOAD orders headers; stopped before publishing')
+    return rows
+
+
+def planning_values(service, config):
+    title, grid = worksheet(service, config, 'planning')
     area = f"{title}!A1:{column_name(grid['columnCount'])}{grid['rowCount']}"
     response = read_request(service.spreadsheets().values().get(
         spreadsheetId=config['spreadsheet_id'], range=area,
@@ -197,11 +215,7 @@ def main():
             output = (args.output or LOCAL / 'website-planning.json').resolve()
             if not output.is_relative_to(LOCAL.resolve()):
                 raise SheetsError('Website snapshot must stay inside _local/google-sheets')
-            orders=service.spreadsheets().values().batchGetByDataFilter(spreadsheetId=config['spreadsheet_id'],
-                body={'dataFilters':[{'gridRange':{'sheetId':1345923496,'endColumnIndex':63}}],
-                      'valueRenderOption':'FORMATTED_VALUE'}).execute(num_retries=0)['valueRanges'][0]['valueRange']['values']
-            if orders[0][2]!='Order #' or orders[0][6]!='Payment Status':
-                raise SheetsError('Unexpected DOWNLOAD orders headers; stopped before publishing')
+            orders = order_values(service, config)
             private_write(output.with_name('orders.sha256'),hashlib.sha256(json.dumps(orders).encode()).hexdigest())
             data = fetch_website(service, config, private_2027_output=output.with_name('booking-planning-2027.csv'))
             private_write(output, json.dumps(data, ensure_ascii=False))

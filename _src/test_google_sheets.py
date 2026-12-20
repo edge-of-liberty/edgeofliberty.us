@@ -50,6 +50,23 @@ CONFIG = {'spreadsheet_id': 'test', 'planning_sheet_id': 1777984672,
 
 
 class AcquisitionTests(unittest.TestCase):
+    def test_orders_read_only_by_configured_id(self):
+        rows = [['', '', 'Order #', '', '', '', 'Payment Status'], ['existing']]
+        service = fake_service(rows, 42, "Organizer's orders")
+        service.spreadsheets().get().execute.return_value['sheets'][0]['properties']['gridProperties']['columnCount'] = 80
+        self.assertEqual(fetch.order_values(service, dict(CONFIG, orders_sheet_id=42)), rows)
+        values = service.spreadsheets().values()
+        values.get.assert_called_with(spreadsheetId='test', range="'Organizer''s orders'!A1:BK1000",
+                                      majorDimension='ROWS', valueRenderOption='FORMATTED_VALUE')
+        values.batchGetByDataFilter.assert_not_called()
+
+    def test_orders_reject_wrong_id_and_missing_headers(self):
+        with self.assertRaises(google.SheetsError):
+            fetch.order_values(fake_service([], 99), CONFIG)
+        for rows in ([], [['short']], [['wrong']*7]):
+            with self.assertRaisesRegex(google.SheetsError, 'headers'):
+                fetch.order_values(fake_service(rows, CONFIG['orders_sheet_id']), CONFIG)
+
     def test_values_request_and_padding(self):
         service = fake_service(fixture())
         rows = fetch.planning_values(service, CONFIG)
