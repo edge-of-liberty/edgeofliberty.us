@@ -106,8 +106,14 @@ try{
    document.body.textContent='PASS';return;
   }
  }
- click('individual-option');
- if(!historical)click('edit-profile');
+ const anchored=id=>check(document.activeElement===el(id)&&rect(id).top>=0&&rect(id).bottom<innerHeight,'anchor '+id);
+ click('individual-option');anchored('dates-title');
+ if(!historical){
+  click('choose-page');anchored('page-editor-title');
+  check(el('purchase-controls').hidden,'no dates while editing');
+  click('choose-booking');anchored('dates-title');
+  click('edit-profile');
+ }
  form.elements.description.value='Unsaved edits';
  if(historical){
   check(!el('participation')&&!el('questionnaire').hidden&&el('welcome').textContent.includes('Divine Dining Tarot'),'automatic return');
@@ -125,7 +131,8 @@ try{
   form.elements.confirmHistorical.click();firstDate.click();
  }
  const boxes=()=>[...el('dates').querySelectorAll('input')];
- boxes()[0].click();click('season-option');
+ boxes()[0].click();click('season-option');anchored('dates-title');
+ check(rect('annual-choice').top>=rect('dates-title').bottom&&rect('annual-choice').bottom<innerHeight,'season option below heading');
  check(form.elements.annual.checked&&boxes().every(b=>b.disabled)&&form.elements.description.value==='Unsaved edits','pass switch');
  click('individual-option');
  check(!form.elements.annual.checked&&boxes().filter(b=>b.checked).length===1,'date restoration');
@@ -147,7 +154,7 @@ try{
  click('edit');el('registration-form').elements.annual.click();check(!boxes().some(b=>b.checked),'selections not cleared');
  boxes()[0].click();click('review-order');await flush();click('season-option');
  check(!form.hidden&&form.elements.annual.checked&&form.elements.description.value==='Unsaved edits','switch from review');
- if(!historical){click('choose-page');click('review-order');await flush();stable();
+ if(!historical){click('choose-page');anchored('page-editor-title');click('review-order');await flush();stable();
  check(!el('result').hidden&&document.activeElement===el('result-title'),'confirmation '+el('notice').textContent);}
  document.body.textContent='PASS';
 })();

@@ -4,7 +4,7 @@ title: "2027 Craft Fair Vendor Registration"
 description: "Join us for 13 outdoor craft fairs at The Edge of Liberty in Valparaiso, Indiana. Reserve your space for the season or choose individual dates."
 ---
 
-<link rel="stylesheet" href="/booktest/booking.css?v=registration-cards">
+<link rel="stylesheet" href="/booktest/booking.css?v=section-focus">
 <article class="registration-page">
   {% include booking-options.html registration=true %}
   <section id="vendor-booking" hidden>
@@ -67,7 +67,7 @@ description: "Join us for 13 outdoor craft fairs at The Edge of Liberty in Valpa
       <label>Business name <span class="field-requirement">Required</span> <input name="name" required maxlength="160" autocomplete="organization"></label>
       <label>Contact name <span class="field-requirement">Required</span> <input name="contactName" maxlength="100" autocomplete="name"></label>
       <label>Contact phone <span class="field-requirement">Required</span> <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
-      <h3>Your vendor page</h3>
+      <h3 id="page-editor-title" tabindex="-1">Your vendor page</h3>
       <label>Short description <span class="field-requirement">Required</span> <input name="shortDescription" type="text" required aria-describedby="short-description-help short-description-counter"></label>
       <p id="short-description-counter" class="character-counter" aria-live="polite">0/70</p>
       <p id="short-description-help" class="field-help">Briefly describe what you sell or offer. We use this for your vendor page, search results, and Facebook shout-outs. Aim for 40–60 characters for best readability.</p>
@@ -98,7 +98,7 @@ description: "Join us for 13 outdoor craft fairs at The Edge of Liberty in Valpa
     </label>
     <p hidden id="archive-hold" role="status">Please contact the organizer to resolve a 2027 registration conflict before booking. Your changes haven’t been submitted.</p>
     <fieldset id="purchase-controls">
-      <legend>Choose your dates <span class="field-requirement">Required for a purchase</span></legend>
+      <legend id="dates-title" tabindex="-1">Choose your dates <span class="field-requirement">Required for a purchase</span></legend>
       <p class="field-help">Choose a season pass or at least one available date.</p>
       <p id="dates-error" class="field-error" role="alert" hidden></p>
       <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass <strong id="pass-price"></strong> <span class="field-requirement">Optional alternative to individual dates</span></label>
@@ -163,4 +163,4 @@ description: "Join us for 13 outdoor craft fairs at The Edge of Liberty in Valpa
   </section>
   <noscript>JavaScript is required for secure vendor registration.</noscript>
 </article>
-<script type="module" src="/booktest/booking.js?v=vendor-contact"></script>
+<script type="module" src="/booktest/booking.js?v=section-focus"></script>

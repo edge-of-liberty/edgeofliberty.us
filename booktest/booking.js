@@ -35,6 +35,10 @@ function chooseOption(requested){
  renderDates();updateReview();
  if(requested==='season'&&!annual&&!profile.existing.annual)notice('A season pass is unavailable for this registration. Choose from the available dates below.');
 }
+function focusDates(){
+ // Both date types share this heading, with the pass option above the date grid.
+ focusWelcome($('purchase-controls').hidden?$('welcome'):$('dates-title'));
+}
 function openBooking(requested){
  $('booking-options').classList.add('registration-open');
  $('vendor-booking').hidden=false;
@@ -48,6 +52,7 @@ function openBooking(requested){
    }
    notice('');
    chooseOption(requested);
+   return focusDates();
   }
  }
 
@@ -271,7 +276,14 @@ function setIntent(intent){
  $('choose-page').setAttribute('aria-pressed',String(page));$('choose-booking').setAttribute('aria-pressed',String(!page));
  reviewChanged();updateReview();
 }
-$('choose-page').onclick=()=>setIntent('page');$('choose-booking').onclick=()=>setIntent('booking');
+$('choose-page').onclick=()=>{
+ setIntent('page');
+ focusWelcome($('page-editor-title'));
+};
+$('choose-booking').onclick=()=>{
+ setIntent('booking');
+ focusDates();
+};
 $('edit-profile').onclick=()=>{const editing=form.elements.review.value!=='edit';form.elements.review.value=editing?'edit':'good';$('edit-profile').setAttribute('aria-expanded',String(editing));$('edit-profile').textContent=editing?'Keep existing information':'Add page changes to this booking';reviewChanged();updateReview();};
 $('close-preview').onclick=()=>{$('page-preview').hidden=true;$('vendor-page').setAttribute('aria-expanded','false');$('vendor-page').focus();};
 $('vendor-page').onclick=()=>showPreview(profile.vendor?.pageUrl);
