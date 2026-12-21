@@ -81,7 +81,7 @@ def append_history(order,review,events,check):
         receipts.append({'createDeveloperMetadata':{'developerMetadata':{
             'metadataKey':metadata_key,'metadataValue':receipt(key),
             'location':{'sheetId':sheet},'visibility':'DOCUMENT'}}})
-        values=[key,datetime.now(timezone.utc).isoformat(),order['id'],order['customer']['name'],order.get('kind','booking'),event,
+        values=[key,datetime.now(timezone.utc).isoformat(),order['id'],order['customer']['name'],order.get('mode','sandbox').upper()+' '+order.get('kind','booking'),event,
                 ', '.join(order['quote']['dates']),str(order['quote']['amountMinor']/100),review.get('pageUrl','') if event!='Approved' else '',
                 'vendor' if event.startswith('Publication email') else '']
         pending.append({'values':[{'userEnteredValue':{'stringValue':v}} for v in values]})
@@ -117,7 +117,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     identity_readonly=not new and any(str(cell(raw,idx[h])).startswith('=') for h in ('Company','slug'))
     reuse=order.get('historicalSlug')
     if reuse:
-        if not new or order.get('mode')!='sandbox' or order['review'] not in ('good','edit') or not PATTERN.fullmatch(reuse) or not (Path(root)/reuse/'index.html').is_file() or reuse in aliases_load(root):
+        if not new or order.get('mode') not in ('sandbox','live') or order['review'] not in ('good','edit') or not PATTERN.fullmatch(reuse) or not (Path(root)/reuse/'index.html').is_file() or reuse in aliases_load(root):
             raise RuntimeError('Historical vendor page changed; review identity before publication')
         old_slug=reuse
     proposed=customer['name'] if new or order['review']!='good' and not identity_readonly else str(cell(row,idx['Company']))

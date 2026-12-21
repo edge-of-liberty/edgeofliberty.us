@@ -7,6 +7,14 @@ from approved_orders import import_plan
 class ApprovedOrdersTests(unittest.TestCase):
  def setUp(self):
   self.lock=patch("approved_orders.sheets_order_lock",lambda:nullcontext(lambda:None));self.lock.start();self.addCleanup(self.lock.stop)
+ def test_shared_publication_import(self):
+  for mode in ('sandbox','live'):
+   order,before,skus=self.fixture()
+   order['mode']=mode
+   rows,_,added,_=import_plan(order,before,skus)
+   self.assertEqual(len(added),3)
+   self.assertEqual(rows[1][2],'EOL-'+mode.upper()+'-'+order['id'])
+   self.assertFalse(import_plan(order,rows,skus)[2])
  def fixture(self):
   order={'id':'a'*48,'state':'paid','captureId':'CAPTURE','createdAt':1795950409333,'customer':{'name':'Vendor','email':'verified@example.com','contactName':'Contact'},'quote':{'annual':False,'dates':['2027-07-11','2027-08-22','2027-10-03'],'amountMinor':7500,'items':[{'date':d,'amountMinor':2500} for d in ['2027-07-11','2027-08-22','2027-10-03']]}}
   before=[['=AP1&D1','=lookup']+['']*61];skus={d:d.replace('-','')[2:] for d in order['quote']['dates']};return order,before,skus

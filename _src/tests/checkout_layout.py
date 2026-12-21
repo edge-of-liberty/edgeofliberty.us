@@ -3,6 +3,7 @@ import base64, http.server, os, shutil, subprocess, sys, tempfile, threading
 from pathlib import Path
 
 site = Path(sys.argv[1]).resolve()
+route = sys.argv[2] if len(sys.argv)>2 else "booktest"
 chrome = shutil.which("google-chrome") or shutil.which("chromium") or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 script = """<script type="module">
 await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
@@ -160,6 +161,7 @@ try{
 })();
 }catch(e){document.body.textContent='FAIL '+e.message}
 </script>"""
+if route=="book":script=script.replace("mode:'sandbox'","mode:'live'")
 script=script.replace("LEGACY_FIXTURE",base64.b64encode((site/"404.html").read_bytes()).decode())
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -169,13 +171,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 with tempfile.TemporaryDirectory() as directory:
     os.chdir(directory)
-    for path in ('booktest','assets','css'):
+    for path in (route,'assets','css'):
         if (site/path).exists():Path(path).symlink_to(site/path)
-    html=(site/'booktest/index.html').read_text().replace('<head>',"""<head><meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data:;connect-src 'none'">""")
+    html=(site/route/'index.html').read_text().replace('<head>',"""<head><meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data:;connect-src 'none'">""")
     Path('test.html').write_text(html.replace('</body>',script+'</body>'))
     with http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        for width in (390,430,431,432,433,434,820,1051,1300,1301):
+        for width in ((390,1300) if "--smoke" in sys.argv else (390,430,431,432,433,434,820,1051,1300,1301)):
             Path('index.html').write_text(f'<iframe width="{width}" height="800" src="/test.html"></iframe><script>window.onload=()=>document.body.textContent=document.querySelector("iframe").contentDocument.body.textContent</script>')
             with tempfile.TemporaryDirectory() as profile:
                 result=subprocess.run([chrome,'--headless','--disable-background-networking','--no-first-run','--user-data-dir='+profile,'--window-size=1400,930','--dump-dom',f'http://127.0.0.1:{server.server_port}/'],capture_output=True,text=True,timeout=12,check=True)

@@ -5,10 +5,15 @@ from import_gmail_orders import merged_plan
 import paypal_orders
 from order_lock import sheets_order_lock
 
+def invoice(order):
+    mode=order.get('mode','sandbox')
+    if mode not in ('sandbox','live'):raise RuntimeError('Unknown PayPal environment')
+    return 'EOL-'+mode.upper()+'-'+order['id']
+
 def import_plan(order,before,skus):
     if order.get('kind')=='page_change':return before,{},[],[]
     if not order.get('captureId') or order.get('state')!='paid':raise RuntimeError('Verified paid order required')
-    oid='EOL-SANDBOX-'+order['id'];customer=order['customer'];q=order['quote']
+    oid=invoice(order);customer=order['customer'];q=order['quote']
     if any(len(r)>52 and r[52]==order['captureId'] and r[2]!=oid for r in before[1:]):raise RuntimeError('Capture already imported under another order; reconciliation required')
     existing=[r for r in before[1:] if len(r)>2 and r[2]==oid]
     event_skus={v for k,v in skus.items() if k!='annual'}
@@ -23,21 +28,22 @@ def import_plan(order,before,skus):
         if len(row)<=41 or row[2]==oid or str(row[3]).strip().casefold()!=customer['email'].strip().casefold() or str(row[6]).strip().casefold() not in ('paid','shared','double'):continue
         sku=str(row[41]).split('-')[0]
         if sku==skus.get('annual') or sku in (event_skus if q['annual'] else expected):raise RuntimeError('Purchase already occupied by an existing order; no duplicate import attempted')
+    label=order.get('mode','sandbox').upper()
     primary=[];items=[]
     when=datetime.fromtimestamp(order['createdAt']/1000,ZoneInfo('America/Chicago'))
     total=f"{q['amountMinor']/100:.2f}"
     for item in ([{'amountMinor':q['amountMinor']}] if q['annual'] else q['items']):
         sku=skus['annual'] if q['annual'] else skus[item['date']];amount=f"{item['amountMinor']/100:.2f}"
         title='Edge of Liberty 2027 Season Pass' if q['annual'] else 'Edge of Liberty Craft Fair '+datetime.strptime(item['date'],'%Y-%m-%d').strftime('%b %d, %Y')
-        primary.append([oid,customer['email'],when.date().isoformat(),'Paid',customer.get('contactName',''),customer.get('phone',''),title,sku,'1',amount,amount,total,total,'Approved EOL Sandbox registration '+order['id'],'PayPal Sandbox','', '', ''])
+        primary.append([oid,customer['email'],when.date().isoformat(),'Paid',customer.get('contactName',''),customer.get('phone',''),title,sku,'1',amount,amount,total,total,'Approved EOL '+label+' registration '+order['id'],'PayPal '+label,'', '', ''])
         items.append(dict(sku=sku,title=title,item_id=sku,unit=amount,qty='1',total=amount))
     # Same exact invoice/SKU matching, preservation and payment enrichment logic
     # as GoDaddy imports; only the authenticated source of the input differs.
-    payment=dict(email=customer['email'],name=customer.get('contactName',''),order_date=when.date().isoformat(),date=when.strftime('%b %d, %Y'),transaction=order['captureId'],total=total,currency='USD',items=items,instructions='Approved EOL Sandbox registration',message='',source='DynamoDB '+order['id'])
+    payment=dict(email=customer['email'],name=customer.get('contactName',''),order_date=when.date().isoformat(),date=when.strftime('%b %d, %Y'),transaction=order['captureId'],total=total,currency='USD',items=items,instructions='Approved EOL '+label+' registration',message='',source='DynamoDB '+order['id'])
     planned,updates,new,warnings=merged_plan(before,primary,{oid:payment})
     for i,row in enumerate(planned):
         if row[2]==oid:
-            source='DynamoDB EOL Sandbox '+order['id']
+            source='DynamoDB EOL '+label+' '+order['id']
             row[61]=source
             if len(before)<=i or len(before[i])<=61 or before[i][61]!=source:updates[i,61]=source
             else:updates.pop((i,61),None)
@@ -60,7 +66,7 @@ def order_source(planning):
 def already_paid(planning,order):
     if order.get('kind')=='page_change' or not order.get('captureId'):return False
     _,_,_,_,before,skus=order_source(planning)
-    oid='EOL-SANDBOX-'+order['id']
+    oid=invoice(order)
     lines=[r for r in before[1:] if len(r)>2 and r[2]==oid]
     if not lines:return False
     # Reuse the importer checks for capture, verified email and exact SKU set.

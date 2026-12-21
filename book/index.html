@@ -1,24 +1,217 @@
 ---
 layout: default
-title: "2027 Valparaiso Craft Fair Vendor Fees, Dates and Booking | The Edge of Liberty"
-description: "2027 outdoor vendor spaces in Valparaiso, Indiana. All 13 fairs for $250 or individual fairs from $25 in advance."
+title: "2027 Craft Fair Vendor Registration"
+description: "Join us for 13 outdoor craft fairs at The Edge of Liberty in Valparaiso, Indiana. Reserve your space for the season or choose individual dates."
 ---
 
-<article>
-  {% include booking-options.html %}
-  <dialog id="coming-soon" aria-labelledby="coming-title" aria-describedby="coming-description">
-    <button type="button" aria-label="Close" style="float:right;background:transparent;font-size:1.5rem;padding:.5rem">×</button>
-    <h2 id="coming-title">Coming Soon!</h2>
-    <p id="coming-description">Individual fair date reservations aren't open yet. Check back soon!</p>
-    <button type="button" autofocus class="date-booking-button">Got It</button>
-  </dialog>
-</article>
-<style>
-  #coming-soon {max-width:min(26rem,90vw);padding:1.5rem;border:1px solid var(--border);border-radius:var(--radius)}
-  #coming-soon::backdrop {background:rgba(0,0,0,.45)}
+<link rel="stylesheet" href="/book/booking.css?v=section-focus">
+<article class="registration-page">
+  <style>
+  #booking-options .date-booking-button, #coming-soon button {border:0;font-family:inherit;font-size:inherit;cursor:pointer;text-align:center;max-width:100%}
+  #booking-options[hidden], #vendor-booking[hidden] {display:none!important}
+  @media (max-width: 1050px) {
+    .site-header .site-nav {display:none}
+    .site-header .brand {min-width:0;flex-shrink:1}
+    .site-header .brand-link {white-space:normal;line-height:1.2;gap:.5rem}
+    .site-header .menu-toggle {flex:none;min-width:44px;min-height:44px}
+    #booking-options, #vendor-booking {overflow-wrap:anywhere}
+  }
 </style>
-<script>
-  const comingSoon=document.getElementById('coming-soon');
-  document.getElementById('individual-option').onclick=()=>comingSoon.showModal();
-  for(const button of comingSoon.querySelectorAll('button'))button.onclick=()=>comingSoon.close();
-</script>
+  <h1 id="booking-heading" tabindex="-1">2027 Craft Fair Vendor Registration</h1>
+<p class="registration-intro">{{ page.description | escape }}</p>
+<div id="booking-options">
+  <div id="2027-pricing" class="registration-cards">
+    <section>
+      <h2>Season Pass <span>— <strong>$250</strong></span></h2>
+      <p><strong>Get 3 Events FREE!</strong><br>All 13 craft fairs for one price.</p>
+      <button type="button" class="date-booking-button" id="season-option">Get Your 2027 Season Pass</button>
+    </section>
+    <section>
+      <h2>Individual Fair Dates <span>— <strong>$25</strong> per date</span></h2>
+      <p>Choose one or more dates that work for you.</p>
+      <button type="button" class="date-booking-button" id="individual-option">Reserve Individual Fair Dates</button>
+    </section>
+  </div>
+  <section class="registration-manage">
+    <div>
+      <h2>Already registered?</h2>
+      <p>Update your vendor page or reserve additional dates using your existing email address. No new account required, and page updates are free.</p>
+    </div>
+    <button type="button" class="date-booking-button" id="manage-vendor">Manage My Registration</button>
+  </section>
+  <section id="vendor-policies">
+    <h2>What You Need to Know</h2>
+    <ul>
+      <li><strong>Space:</strong> 12′ × 12′ with ample vehicle parking beside your space.</li>
+      <li><strong>Location:</strong> Outdoors, rain or shine.</li>
+      <li><strong>Setup:</strong> Arrive between 9:00 and 9:30 a.m.</li>
+      <li><strong>Bring:</strong> Your own canopy, tables, and chairs.</li>
+      <li><strong>Utilities:</strong> No electricity or water.</li>
+      <li><strong>Eligibility:</strong> Home-based artisans, growers, and makers. No resellers or commercial businesses.</li>
+      <li><strong>Amenities:</strong> Vendor-only restroom available.</li>
+      <li><strong>Policy:</strong> Booth fees are nonrefundable.</li>
+    </ul>
+    <p class="registration-links">
+      <a href="/craft-fairs/#account-email">Vendor Registration FAQ</a>
+      <a href="https://www.facebook.com/groups/eolcraftfair">Private vendor Facebook group</a>
+      <a href="mailto:craft-fairs@edgeofliberty.us">craft-fairs@edgeofliberty.us</a>
+    </p>
+  </section>
+</div>
+  <section id="vendor-booking" hidden>
+  <div id="registration-intro">
+    <h2 id="registration-title" tabindex="-1">Let's get you registered!</h2>
+    <p>First, we'll verify your email so your vendor information stays secure.</p>
+  </div>
+  <p id="recovery" hidden><a id="resume-order">Return to your unfinished checkout</a></p>
+  <p hidden id="notice" role="status" aria-live="polite"></p>
+  <details id="sandbox-access" hidden>
+    <summary>Private access</summary>
+    <p>Enter your access key if provided by the organizer.</p>
+    <label>Access key <span class="field-requirement">Optional</span> <input id="sandbox-key" type="password" autocomplete="off"></label>
+    <p>The key is kept in this browser tab for the PayPal return. Use “Clear access” when finished.</p>
+    <button id="clear-sandbox" type="button">Clear access</button>
+  </details>
+  <div class="booking-layout"><div class="booking-controls">
+  <form id="email-form">
+    <h2>Why do we ask you to verify your email?</h2>
+    <p>We want to make sure you're the only person who can make changes to your vendor page.</p>
+    <p>We'll email you a six-digit code to confirm it's really you. It only takes a moment!</p>
+    <p id="account-email-help">New vendors, enter the email address you'd like to use for your vendor account. Returning vendors, please use the same email address you've registered with before.</p>
+    <p id="account-email-privacy" class="privacy-help">Your account email is private. It will only appear on your public vendor page if you also enter it in the separate Public Email Address field.</p>
+    <p><a href="/craft-fairs/#account-email" target="_blank" rel="noopener">Need to change your account email?</a></p>
+    <label>Your Email Address <span class="field-requirement">Required</span> <input name="email" aria-describedby="account-email-help account-email-privacy" type="email" autocomplete="email" required maxlength="254"></label>
+    <label class="honeypot" aria-hidden="true">Leave this blank <input name="website" tabindex="-1" autocomplete="off"></label>
+    <button>Send verification code</button>
+  </form>
+  <form id="code-form" hidden>
+    <h3 id="code-title" tabindex="-1">Check your email</h3>
+    <label>Enter your 6-digit code <span class="field-requirement">Required</span> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+    <button>Verify email</button>
+    <p id="verification-status" role="status"></p>
+  </form>
+  <form id="registration-form" hidden>
+    <h2 id="welcome" tabindex="-1" style="scroll-margin-top:6rem">Tell us about your business</h2>
+    <div id="historic-info" hidden>
+      <p>Your previous vendor page wasn't migrated to our new website. You can open it in a new tab to copy any information you'd like into your new registration.</p>
+      <strong><a id="historic-link" target="_blank" rel="noopener noreferrer">View your previous vendor page ↗</a></strong>
+    </div>
+    <section class="booking-status" aria-label="Your booking status">
+      <strong id="booking-status"></strong><p id="confirmed-email"></p>
+      <div id="booked-dates" class="booked-dates"></div>
+    </section>
+    <p id="page-unavailable" hidden>Your vendor page is not published yet. You can still send us your updates.</p>
+    <div id="vendor-actions" hidden>
+      <button id="vendor-page" type="button" class="secondary" hidden aria-controls="page-preview" aria-expanded="false">Preview my vendor page</button>
+      <div class="intent-actions" aria-label="What would you like to do?">
+        <button id="choose-booking" type="button" class="secondary" aria-pressed="true">Book dates (with optional page changes)</button>
+        <button id="choose-page" type="button" aria-pressed="false">Edit my vendor page only</button>
+      </div>
+      <button id="edit-profile" type="button" class="text-button" aria-expanded="false" aria-controls="questionnaire">Add page changes to this booking</button>
+    </div>
+    <input type="hidden" name="review" value="good">
+    <input type="checkbox" name="pageOnly" hidden>
+    <div id="questionnaire">
+      <h3>Registration information</h3>
+      <p class="privacy-help">Private contact information — Used by The Edge of Liberty to manage your registration and contact you. Your contact name, registration phone number, and verified registration email will not appear on your public vendor page.</p>
+      <p id="saved-information" class="field-help" hidden>Your saved details are filled in. Update only what has changed.</p>
+      <label>Business name <span class="field-requirement">Required</span> <input name="name" required maxlength="160" autocomplete="organization"></label>
+      <label>Contact name <span class="field-requirement">Required</span> <input name="contactName" maxlength="100" autocomplete="name"></label>
+      <label>Contact phone <span class="field-requirement">Required</span> <input name="phone" type="tel" maxlength="100" autocomplete="tel"></label>
+      <h3 id="page-editor-title" tabindex="-1">Your vendor page</h3>
+      <label>Short description <span class="field-requirement">Required</span> <input name="shortDescription" type="text" required aria-describedby="short-description-help short-description-counter"></label>
+      <p id="short-description-counter" class="character-counter" aria-live="polite">0/70</p>
+      <p id="short-description-help" class="field-help">Briefly describe what you sell or offer. We use this for your vendor page, search results, and Facebook shout-outs. Aim for 40–60 characters for best readability.</p>
+      <label for="vendor-description">About the vendor <span class="field-requirement">Optional</span></label>
+      <p id="description-help" class="field-help">Tell visitors who you are, where you're based, and what makes your business special. A descriptive introduction can help search engines understand your business and show your page in relevant searches.</p>
+      <textarea id="vendor-description" name="description" rows="5" aria-describedby="description-help seo-tip"></textarea>
+      <label for="vendor-products">Products and services <span class="field-requirement">Optional</span></label>
+      <p id="products-help" class="field-help">Describe what you make, sell, or offer. Be specific! Mentioning your products, specialties, and services helps customers find what they're looking for and gives search engines more useful information about your business.</p>
+      <textarea id="vendor-products" name="products" aria-describedby="products-help seo-tip"></textarea>
+      <p id="seo-tip" class="field-help">SEO tip: Write naturally, using words customers might search for. You don't need to repeat keywords or know anything about SEO.</p>
+      <div class="profile-links">
+        <label>Website <span class="field-requirement">Optional</span> <input name="website" inputmode="url"></label>
+        <label>Online store <span class="field-requirement">Optional</span> <input name="store" inputmode="url"></label>
+        <label>Facebook <span class="field-requirement">Optional</span> <input name="facebook" inputmode="url"></label>
+        <label>Instagram <span class="field-requirement">Optional</span> <input name="instagram" inputmode="url"></label>
+        <label>YouTube <span class="field-requirement">Optional</span> <input name="youtube" inputmode="url" placeholder="@handle or full channel URL"></label>
+        <label>TikTok <span class="field-requirement">Optional</span> <input name="tiktok" inputmode="url"></label>
+        <p class="privacy-help public-contact-help">Public contact information — These details will appear on your vendor page and may be visible in search engines. We recommend using a business email address and phone number rather than personal contact information. Leave these optional fields blank if you prefer not to share them.</p>
+        <label>Public Email Address <span class="field-requirement">Optional</span> <input name="publicEmail" type="email"></label>
+        <label>Public phone <span class="field-requirement">Optional</span> <input name="publicPhone" type="tel"></label>
+      </div>
+      <p id="photo-help"><strong>Need to change your photos?</strong> Email <a href="mailto:craft-fairs@edgeofliberty.us">craft-fairs@edgeofliberty.us</a> with your updated images or requests.</p>
+      <p>We’ll review your changes before updating your published page.</p>
+    </div>
+    <label hidden id="historical-review">
+      <input type="checkbox" name="confirmHistorical" value="yes" disabled>
+      I’ve reviewed my vendor information and confirm it is correct for 2027. <span class="field-requirement">Required</span>
+    </label>
+    <p hidden id="archive-hold" role="status">Please contact the organizer to resolve a 2027 registration conflict before booking. Your changes haven’t been submitted.</p>
+    <fieldset id="purchase-controls">
+      <legend id="dates-title" tabindex="-1">Choose your dates <span class="field-requirement">Required for a purchase</span></legend>
+      <p class="field-help">Choose a season pass or at least one available date.</p>
+      <p id="dates-error" class="field-error" role="alert" hidden></p>
+      <label id="annual-choice"><input name="annual" type="checkbox"> Full-season pass <strong id="pass-price"></strong> <span class="field-requirement">Optional alternative to individual dates</span></label>
+      <div id="dates" class="date-grid"></div>
+    </fieldset>
+    <fieldset id="internal-test" hidden>
+      <legend>Complimentary registration</legend>
+      <p>No PayPal transaction or real booking will be created.</p>
+      <label>Authorization key <span class="field-requirement">Required</span> <input name="testKey" type="password" autocomplete="off"></label>
+    </fieldset>
+    <p id="selection-total" aria-live="polite" hidden></p>
+    <div class="pass-offer" id="selection-offer" hidden>
+      <p role="status"></p>
+      <button type="button" id="selection-switch">Switch to Season Pass</button>
+      <button type="button" class="secondary" id="selection-keep">Keep My Selected Dates</button>
+    </div>
+    <button id="review-order">Review order</button>
+  </form>
+  <section id="order-summary" hidden aria-labelledby="summary-title">
+    <h2 id="summary-title" tabindex="-1">Review your registration</h2>
+    <strong id="amount-due"></strong>
+    <div id="summary-lines"></div>
+    <div class="pass-offer" id="review-offer" hidden>
+      <p role="status"></p>
+      <button type="button" id="review-switch">Switch to Season Pass</button>
+      <button type="button" class="secondary" id="review-keep">Keep My Selected Dates</button>
+    </div>
+    <p id="payment-explanation">Pay securely by credit or debit card without a PayPal account. Card fields are hosted by PayPal. Registration is confirmed only after payment is verified.</p>
+    <div id="embedded-payment" hidden>
+      <h3>Credit or debit card</h3>
+      <label>Cardholder name <span class="field-requirement">Optional</span> <input id="cardholder-name" autocomplete="cc-name" aria-describedby="card-name-error"></label>
+      <p id="card-name-error" class="field-error" role="status" hidden>Enter the name as shown on your card, or leave it blank.</p>
+      <label id="card-number-label">Card number <span class="field-requirement">Required for card payment</span></label><div id="card-number" class="card-field" aria-labelledby="card-number-label"></div>
+      <div class="card-row">
+        <div><label id="card-expiry-label">Expiration date <span class="field-requirement">Required for card payment</span></label><div id="card-expiry" class="card-field" aria-labelledby="card-expiry-label"></div></div>
+        <div><label id="card-cvv-label">Security code <span class="field-requirement">Required for card payment</span></label><div id="card-cvv" class="card-field" aria-labelledby="card-cvv-label"></div></div>
+      </div>
+    </div>
+    <button id="pay" disabled data-locked="true">Pay</button>
+    <div id="paypal-alternative" hidden><p>Or pay with PayPal</p><div id="paypal-buttons"></div></div>
+    <button id="payment-status" type="button" class="secondary" hidden>Payment confirmation</button>
+    <button id="cancel-payment" type="button" class="secondary" hidden>Cancel unpaid registration</button>
+    <button id="edit" type="button" class="secondary">Change selection</button>
+  </section>
+  <section id="result" hidden aria-labelledby="result-title">
+    <h2 id="result-title" tabindex="-1">Registration status</h2>
+    <div id="result-details"></div>
+    <button id="capture" hidden>Complete approved payment</button>
+    <button id="check-status" hidden>Payment confirmation</button>
+    <p><a class="return-home" href="/">Return to The Edge of Liberty</a></p>
+    <p><a id="manage-registration" href="/book/?manage=1" hidden>Manage my registration</a></p>
+    <button id="cancel" hidden class="secondary">Cancel unpaid registration</button>
+  </section>
+  </div>
+  <aside id="page-preview" class="page-preview" hidden aria-labelledby="preview-title">
+    <div class="preview-heading"><h2 id="preview-title">Your published page</h2><button id="close-preview" type="button" class="secondary">Close preview</button></div>
+    <p><a id="full-page" target="_blank" rel="noopener">Open full page in a new tab</a></p>
+    <p id="preview-status" role="status">Your published page appears here. Edits are published after review.</p>
+    <iframe id="vendor-frame" title="Your published vendor page" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" hidden></iframe>
+    <p class="field-help">Preview not displaying? Use the full-page link above. Your form stays here.</p>
+  </aside></div>
+  </section>
+  <noscript>JavaScript is required for secure vendor registration.</noscript>
+</article>
+<script type="module" src="/book/booking.js?v=section-focus"></script>
