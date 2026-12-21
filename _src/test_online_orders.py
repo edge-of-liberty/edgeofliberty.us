@@ -14,6 +14,19 @@ def fixture():
     for key,value in {'Company':'Original','order email':'vendor@example.com','slug':'original','May-16':'Paid'}.items():row[HEADERS.index(key)]=value
     return order,row
 class ReviewTests(unittest.TestCase):
+    def test_unicode_formula_slug_and_approval_retry(self):
+        order,row=fixture()
+        name='Froggy Sculptures R Us 🐸'
+        order['customer']['name']=row[0]=name
+        row[HEADERS.index('slug')]='froggy-sculptures-r-us-🐸'
+        raw=row.copy();raw[HEADERS.index('slug')]='=formula()'
+        plan=orders.make_plan(order,HEADERS,[row],[raw])
+        self.assertEqual(plan['slug'],orders.slugify(name))
+        self.assertEqual(plan['slug'],'froggy-sculptures-r-us')
+        self.assertEqual(orders.protect_profile_plan(plan,HEADERS,row,raw),plan)
+        self.assertFalse(plan['updates'])
+        self.assertFalse(plan['new'])
+
     def test_normalized_sheet_updates_new_and_returning(self):
         order,row=fixture()
         order['customer'].update(youtube='@Maker',facebook='horsedog',instagram='@horsedog',tiktok='@horsedog')

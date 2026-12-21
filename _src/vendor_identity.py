@@ -5,6 +5,18 @@ from pathlib import Path
 from html import escape
 ROOT=Path(__file__).resolve().parents[1]
 PATTERN=re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+
+def slugify(name):
+    import unicodedata
+    return re.sub('[^a-z0-9]+','-',unicodedata.normalize('NFKD',name).encode('ascii','ignore').decode().lower().replace('&','')).strip('-')
+
+def planning_slug(value):
+    # Keep established IDs. Normalize Unicode formula results, never paths or sheet errors.
+    raw=value.strip()
+    if raw.isascii() or re.search(r'[/\\?#%:]|[\x00-\x1f]',raw):
+        return raw
+    return slugify(raw)
+
 def load(root=ROOT):
     path=Path(root)/'_data/vendor-aliases.json'
     aliases=json.loads(path.read_text()) if path.exists() else {}

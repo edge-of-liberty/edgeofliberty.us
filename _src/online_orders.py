@@ -11,7 +11,7 @@ import subprocess
 import sys
 from datetime import datetime
 from vendor_links import DOMAINS, vendor_link
-from vendor_identity import load as aliases_load, canonical, rename, PATTERN
+from vendor_identity import load as aliases_load, canonical, rename, PATTERN, slugify, planning_slug
 ROOT=Path(__file__).resolve().parents[1]
 TAB='2027 Craft Fair Planning'
 SID=514124464
@@ -97,10 +97,6 @@ def col(index):
 
 def cell(row,index):return row[index] if index<len(row) else ''
 
-def slugify(name):
-    import unicodedata
-    return re.sub('[^a-z0-9]+','-',unicodedata.normalize('NFKD',name).encode('ascii','ignore').decode().lower().replace('&','')).strip('-')
-
 def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     """Only selected cells change. Private identity is verified Order Email."""
     customer=order['customer'];email=customer['email'].casefold();idx={h:i for i,h in enumerate(headers)}
@@ -114,7 +110,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     row_index=matches[0] if matches else len(rows)
     row=rows[row_index] if not new else []
     raw=formulas[row_index] if not new and row_index<len(formulas) else []
-    old_slug=str(cell(row,idx['slug'])) if not new else None
+    old_slug=planning_slug(str(cell(row,idx['slug']))) if not new else None
     if old_slug and not PATTERN.fullmatch(old_slug):raise RuntimeError('Existing slug is invalid')
     identity_readonly=not new and any(str(cell(raw,idx[h])).startswith('=') for h in ('Company','slug'))
     reuse=order.get('historicalSlug')
@@ -129,7 +125,7 @@ def make_plan(order,headers,rows,formulas,root=ROOT,*,imported=False):
     new_slug=reuse or (slugify(proposed) if new or proposed!=cell(row,idx['Company']) else old_slug)
     if new and any(str(cell(r,idx['Company'])).strip().casefold()==proposed.strip().casefold() for r in rows):raise RuntimeError('Business already exists; verify identity before creating a row')
     if not new_slug or (new_slug!=old_slug and ((Path(root)/new_slug).exists() or new_slug in aliases_load(root))):raise RuntimeError('Proposed vendor URL conflicts with an existing page')
-    other=[str(cell(r,idx['slug'])) for i,r in enumerate(rows) if i!=row_index]
+    other=[planning_slug(str(cell(r,idx['slug']))) for i,r in enumerate(rows) if i!=row_index]
     if new_slug in other:raise RuntimeError('Proposed vendor URL already belongs to another vendor')
     updates=[]
     def put(header,value):
@@ -191,7 +187,7 @@ def protect_profile_plan(plan,headers,row,raw):
             raise RuntimeError('Approved formula is no longer present; inspect Planning before continuing')
     if any(idx[h] in protected for h in ('Company','slug')):
         protected.update(idx[h] for h in ('Company','slug'))
-        result['slug']=str(cell(row,idx['slug']))
+        result['slug']=planning_slug(str(cell(row,idx['slug'])))
         if result['slug']!=plan['oldSlug']:raise RuntimeError('Formula-driven vendor URL changed; review identity before continuing')
         result['businessName']=str(cell(row,idx['Company']))
     removed=[u['header'] for u in plan['updates'] if u['column'] in protected]
@@ -220,7 +216,7 @@ class Planning:
         if not slug:return
         rows=self.client.spreadsheets().values().get(spreadsheetId=self.book,range="'2026 Craft Fair Planning'!A9:AQ").execute(num_retries=0)['values']
         headers=rows[0]
-        matches=[r for r in rows[1:] if cell(r,headers.index('slug'))==slug]
+        matches=[r for r in rows[1:] if planning_slug(cell(r,headers.index('slug')))==slug]
         if len(matches)!=1 or cell(matches[0],headers.index('order email')).strip().casefold()!=order['customer']['email'].casefold() or cell(matches[0],0).strip()!=order['customer']['name']:
             raise RuntimeError('Historical identity changed; review before publication')
     def apply(self,plan):

@@ -38,6 +38,11 @@ def entry(name, year, active='1', **extra):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_unicode_names_preserve_display_and_normalize_paths(self):
+        for name,slug in [('Froggy Sculptures R Us 🐸','froggy-sculptures-r-us'),('Café Noël','cafe-noel'),('🌸 Crème & Co','creme-co')]:
+            v=parse(2027,[entry(name,2027)])['vendors'][0]
+            self.assertEqual((v['name'],v['slug']),(name,slug))
+
     def test_header_shift_identity_and_independent_years(self):
         a=parse(2026,[entry('Both',2026,**{'Nov-1':'Paid','Oct-18':'Absent'}),entry('Old',2026,**{'Nov-1':'Paid'}),entry('Neither',2026,'0',**{'Nov-1':'Paid'})])
         b=parse(2027,[entry('Both',2027,**{'May-16':'Paid'}),entry('New',2027,**{'May-16':'Paid'}),entry('Neither',2027,'0',**{'May-16':'Paid'})])

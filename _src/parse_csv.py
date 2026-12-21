@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import csv, json, re, sys
-import unicodedata
+from vendor_identity import slugify
 
 if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != "--identities"):
     print("Usage: parse_csv.py <csv_file> <year> [--identities]", file=sys.stderr)
@@ -21,30 +21,6 @@ month_map = {
     "may": "may", "jun": "june", "jul": "july", "aug": "august",
     "sep": "september", "oct": "october", "nov": "november", "dec": "december"
 }
-
-def slugify(s):
-    if not s:
-        return ""
-
-    # Normalize unicode (strip accents, emoji, smart quotes, etc.)
-    s = unicodedata.normalize("NFKD", s)
-    s = s.encode("ascii", "ignore").decode("ascii")
-
-    s = s.lower()
-
-    # Remove ampersands explicitly
-    s = s.replace("&", "")
-
-    # Replace any non-alphanumeric sequence with a dash
-    s = re.sub(r"[^a-z0-9]+", "-", s)
-
-    # Collapse multiple dashes
-    s = re.sub(r"-{2,}", "-", s)
-
-    # Trim leading/trailing dashes
-    s = s.strip("-")
-
-    return s
 
 def parse_header(h):
     m = re.match(r"^([A-Za-z]{3})-(\d{1,2})$", h.strip())
