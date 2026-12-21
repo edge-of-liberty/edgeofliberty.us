@@ -18,6 +18,8 @@ SID=514124464
 FIELDS={'name':'Company','contactName':'order name','phone':'order phone','shortDescription':'Short Description','website':'Website','store':'Store','facebook':'Facebook','instagram':'Instagram','youtube':'Youtube','tiktok':'TikTok','publicEmail':'Public email','publicPhone':'Public phone'}
 
 def bridge(action,**values):
+    if action=='send':
+        values['published']=published_vendor(values.pop('pageUrl'))
     repo=Path(os.environ.get('BCF_PLATFORM_REPO',str(Path.home()/'BCF/bcf-platform')))
     result=subprocess.run(['node',str(repo/'services/booking/organizer-cli.js')],input=json.dumps(dict(action=action,**values)),capture_output=True,text=True)
     if result.returncode:raise RuntimeError('Organizer operation stopped: '+result.stderr.strip())
@@ -279,7 +281,7 @@ def review_orders(dry_run=False,interactive=False):
             if review.get('refundStatus') not in ('COMPLETED','PENDING','NOT_REQUIRED'):print('Refund needs manual review:',order['id'],review.get('refundStatus'));continue
             if review.get('refundStatus')=='PENDING' and not dry_run and interactive:
                 bridge('refund',id=order['id'],confirmation='REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}")
-            if not dry_run and not review.get('notices',{}).get('rejection'):bridge('send',id=order['id'],kind='rejection')
+            if not review.get('notices',{}).get('rejection'):print('Rejected submission. Contact the vendor directly if needed.')
             continue
         if review.get('state') in ('applied','published','rejected','awaiting_publication'):continue
         if dry_run or review:
@@ -289,7 +291,7 @@ def review_orders(dry_run=False,interactive=False):
             if not interactive:raise RuntimeError('Unresolved refund requires explicit reconciliation; build stopped')
             print('Refund response uncertain. Re-enter explicit refund confirmation to reconcile; no approval permitted.')
             confirmation=input('Type REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}"+' or Enter to leave pending: ')
-            if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
+            if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);print('Contact the vendor directly about this decision.')
             continue
         if not review:
             planning=planning or Planning();formatted=planning.read();raw=planning.read('FORMULA')
@@ -302,10 +304,10 @@ def review_orders(dry_run=False,interactive=False):
             if choice=='r':
                 if order.get('kind')=='page_change':
                     confirmation=input('Type REJECT '+order['id']+' to decline page changes: ')
-                    if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
+                    if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);print('Contact the vendor directly about this decision.')
                     continue
                 confirmation=input('Confirm vendor, amount, capture and dates above. Type REFUND '+order['id']+' '+f"{order['quote']['amountMinor']/100:.2f}"+': ')
-                if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);bridge('send',id=order['id'],kind='rejection')
+                if confirmation:bridge('refund',id=order['id'],confirmation=confirmation);print('Contact the vendor directly about this decision.')
                 continue
             if choice=='':
                 print('NOT APPROVED: order remains pending; no order or profile changes were written.')
@@ -399,7 +401,7 @@ def finish_publication():
                 review['historyFrom']='Notice'
                 review=save(order,review)
             try:
-                review=bridge('send',id=order['id'],kind='publication')
+                review=bridge('send',id=order['id'],kind='publication',pageUrl=review['pageUrl'])
             except RuntimeError as exc:
                 raise RuntimeError('Publication email outcome uncertain for '+order['id']+'. Inspect the saved notice and SES before retrying.') from exc
             notice=review.get('notices',{}).get('publication') or {}
@@ -408,6 +410,44 @@ def finish_publication():
             raise RuntimeError('Publication email outcome uncertain for '+order['id']+'. Check SES before any resend. No automatic resend.')
 
     return not pending
+
+def published_vendor(url):
+    """Read only. A public contact address is never an order recipient."""
+    match=re.fullmatch(r'https://www\.edgeofliberty\.us/([a-z0-9]+(?:-[a-z0-9]+)*)/',url)
+    if not match:raise RuntimeError('Invalid vendor URL')
+    slug=match[1]
+    response=subprocess.run(['curl','--max-time','15','-fsS',url],capture_output=True,text=True,check=True)
+    org=None
+    for raw in re.findall(r'<script type="application/ld\+json">(.*?)</script>',response.stdout,re.S):
+        data=json.loads(raw)
+        if isinstance(data,dict):
+            org=next((v for v in data.get('@graph',[]) if v.get('@type')=='Organization' and v.get('url')==url),None)
+            if org:break
+    if not org:raise RuntimeError('Published vendor page not verified')
+    planning=Planning()
+    aliases=aliases_load()
+    for year in (2027,2026):
+        rows=planning.client.spreadsheets().values().get(spreadsheetId=planning.book,range=f"'{year} Craft Fair Planning'!A1:AQ",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
+        h=rows[8]
+        matches=[row for row in rows[9:] if canonical(planning_slug(cell(row,h.index('slug'))),aliases)==slug]
+        if not matches:continue
+        if len(matches)!=1:raise RuntimeError('Ambiguous vendor identity')
+        row=matches[0]
+        address=cell(row,h.index('order email')).strip()
+        if not address or cell(row,0).strip()!=org['name'].strip():raise RuntimeError('Verify published name and private order email before sending')
+        dates=[]
+        if year==2027:
+            if rows[7][30]!='27SEASON' or h[30]!='Season Pass':raise RuntimeError('Planning columns changed')
+            for i in range(17,30):
+                status=cell(row,i).strip().lower()
+                if status.startswith('#'):raise RuntimeError('Unresolved booking formula')
+                if status=='paid' or (not status and cell(row,30).strip().lower()=='paid'):
+                    day=datetime.strptime(rows[7][i],'%y%m%d')
+                    if day.year!=2027:raise RuntimeError('Unexpected date SKU')
+                    dates.append(day.date().isoformat())
+        return dict(name=org['name'],contactName=cell(row,h.index('order name')),email=address,pageUrl=url,
+                    paidDates=sorted(set(dates)),links=org.get('sameAs',[]))
+    raise RuntimeError('No verified Planning identity for this vendor page')
 
 def main():
     import argparse
@@ -418,7 +458,23 @@ def main():
     mode.add_argument('--publication-requested')
     mode.add_argument('--dry-run',action='store_true')
     mode.add_argument('--interactive',action='store_true')
+    mode.add_argument('--resend-vendor-page-email',metavar='SLUG',help='Resend Vendor Page Email (preview by default)')
+    delivery=parser.add_mutually_exclusive_group()
+    delivery.add_argument('--send-test-to-organizer',metavar='PREVIEW',help='Send Test to Organizer')
+    delivery.add_argument('--send-to-vendor',metavar='PREVIEW')
     args=parser.parse_args()
+    if args.resend_vendor_page_email is not None:
+        slug=canonical(args.resend_vendor_page_email,aliases_load())
+        current=published_vendor('https://www.edgeofliberty.us/'+slug+'/')
+        target='test' if args.send_test_to_organizer is not None else 'vendor' if args.send_to_vendor is not None else 'preview'
+        result=bridge('resend',published=current,target=target,confirmation=args.send_test_to_organizer or args.send_to_vendor)
+        if target=='preview':
+            print(result['subject'],result['text'],sep='\n\n')
+            print('Send Test to Organizer: --send-test-to-organizer',result['test'])
+            print('Resend Vendor Page Email to',current['email'],'with --send-to-vendor',result['vendor'])
+        else:print(result['state'],result['recipient'],result['timestamp'])
+        return
+    if args.send_test_to_organizer is not None or args.send_to_vendor is not None:parser.error('Select a vendor for resend')
     if args.stage_publication:return stage_publication()
     if args.publication_requested is not None:
         if not re.fullmatch('[0-9a-f]{64}',args.publication_requested):parser.error('Invalid snapshot version')

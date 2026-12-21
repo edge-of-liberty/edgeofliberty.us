@@ -406,3 +406,29 @@ class DeletedHistoryTests(unittest.TestCase):
             self.assertEqual(rows,[['Event ID']])
             self.assertEqual(api.batchUpdate.call_count,2)
             self.assertTrue(all(c.args==('list',) for c in bridge.call_args_list))
+
+class PublishedEmailContext(unittest.TestCase):
+    def test_current_paid_dates_only_and_private_recipient(self):
+        import json
+        from unittest.mock import MagicMock,patch
+        url='https://www.edgeofliberty.us/fixture/'
+        org={'@type':'Organization','name':'Fixture','url':url,'sameAs':['https://example.org/store']}
+        response=MagicMock(stdout='<script type="application/ld+json">'+json.dumps({'@graph':[org]})+'</script>')
+        header=['']*42
+        header[13:16]=['order email','order phone','order name']
+        header[30]='Season Pass';header[40]='slug'
+        keys=['']*17+['270516','270530','270613']+['270627']*10+['27SEASON']
+        row=['']*42
+        row[0]='Fixture';row[13]='private@example.org';row[40]='fixture'
+        row[17:20]=['Paid','Refunded','Paid']
+        with patch.object(orders,'Planning') as planning,patch.object(orders.subprocess,'run',return_value=response):
+            action=planning.return_value.client.spreadsheets.return_value.values.return_value.get.return_value
+            action.execute.return_value={'values':[[]]*7+[keys,header,row]}
+            current=orders.published_vendor(url)
+            self.assertEqual(current['paidDates'],['2027-05-16','2027-06-13'])
+            self.assertEqual(current['email'],row[13])
+            self.assertEqual(current['links'],org['sameAs'])
+            row[30]='Paid';row[17]=''
+            self.assertIn('2027-05-16',orders.published_vendor(url)['paidDates'])
+            row[0]='Another vendor'
+            with self.assertRaises(RuntimeError):orders.published_vendor(url)

@@ -153,3 +153,7 @@ test('booking confirmation copy is independent of internal mail delivery state',
  const source=readFileSync(new URL('../../booktest/booking.js',import.meta.url),'utf8');
  assert.doesNotMatch(source,/result\.notifications|accepted for delivery|delivery is not yet confirmed/);
 });
+
+test('unbooked registration heading invites the vendor to register',()=>{
+ assert.equal(vendorView({existing:{annual:false,dates:[]}}).status,'Register for the 2027 Craft Fair Season');
+});

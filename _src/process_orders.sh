@@ -2,6 +2,14 @@
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/_src/unattended.sh"
+# Isolated organizer operation: never enter Gmail import or order approval.
+if [[ "${1:-}" == --resend-vendor-page-email ]]; then
+  py=("$ROOT/.venv-sheets/bin/python")
+  if [[ "$(uname -s)" == Darwin && "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then
+    py=(/usr/bin/arch -arm64 "${py[@]}")
+  fi
+  exec "${py[@]}" -B "$ROOT/_src/online_orders.py" "$@"
+fi
 order_exit() {
   local rc=$?
   if (( rc != 0 )); then
