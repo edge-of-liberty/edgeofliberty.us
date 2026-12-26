@@ -107,6 +107,18 @@ def planning_snapshot():
         yield output, str(receipt['year'])
 
 
+def permit_python():
+    # A universal macOS Python can have Intel-only Pillow wheels.
+    native = [sys.executable]
+    if sys.platform == 'darwin':
+        probe = ['-c', 'from PIL import Image']
+        if subprocess.run(native + probe, capture_output=True).returncode:
+            intel = ['/usr/bin/arch', '-x86_64', sys.executable]
+            if not subprocess.run(intel + probe, capture_output=True).returncode:
+                return intel
+    return native
+
+
 def build_component(name, as_of, planning_csv=None, year=None):
     if name == 'chh':
         run(sys.executable, SRC / 'build_chh.py', ROOT / 'chh', '--as-of', as_of)
@@ -127,7 +139,8 @@ def build_component(name, as_of, planning_csv=None, year=None):
     data = Path(planning_csv).read_text() if year == 'dual' else run(sys.executable, SRC / 'parse_csv.py', planning_csv, year, capture=True).stdout
     json.loads(data)  # Do not replace valid data with a failed/empty parse.
     (ROOT / '_data/build.json').write_text(data)
-    run(sys.executable, SRC / f'build_{name}.py', ROOT, ROOT / '_data/build.json')
+    interpreter = permit_python() if name == 'permits' else [sys.executable]
+    run(*interpreter, SRC / f'build_{name}.py', ROOT, ROOT / '_data/build.json')
 
 
 def source_digest(snapshot):
