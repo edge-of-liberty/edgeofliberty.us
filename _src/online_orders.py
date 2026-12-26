@@ -352,11 +352,24 @@ def stage_publication(root=ROOT):
     for item in bridge('list'):
         review=item['review'];order=item['order']
         if review and review.get('state')=='approved':raise RuntimeError('Approved order application incomplete; resume process_orders.sh before publishing')
-        if not review or review.get('state') not in ('applied','awaiting_publication'):continue
-        path=Path(root)/review['plan']['slug']/'index.html'
+        if not review:continue
+        plan=review.get('plan',{})
+        first_page=plan.get('new') and not plan.get('oldSlug') and order.get('kind')!='page_change'
+        # Re-stage the marker when a later build adds photos to a published page.
+        outstanding=first_page and review.get('state')=='published' and 'photoHold' in review and not review.get('notices',{}).get('publication')
+        if not outstanding and review.get('state') not in ('applied','awaiting_publication'):continue
+        path=Path(root)/plan['slug']/'index.html'
         if not path.is_file():raise RuntimeError('Approved vendor page not generated')
-        marker=hashlib.sha256((order['id']+json.dumps(review['plan'],sort_keys=True)).encode()).hexdigest()
-        content=path.read_text();tag='<!-- eol-approved:'+marker+' -->'
+        content=path.read_text()
+        seed=order['id']+json.dumps(plan,sort_keys=True)
+        if first_page:
+            # Use the generator's actual gallery, excluding unsupported files and site logos.
+            photos=re.findall(r'<img class="vendor-photo" src="([^"]+)"',content)
+            review['photoHold']=not photos
+            # The old live page without photos must never satisfy the new marker.
+            seed+=json.dumps(photos)
+        marker=hashlib.sha256(seed.encode()).hexdigest()
+        tag='<!-- eol-approved:'+marker+' -->'
         if tag not in content:path.write_text(content+'\n'+tag+'\n')
         if review.get('marker')!=marker:review['marker']=marker;save(order,review)
 
@@ -389,6 +402,10 @@ def finish_publication():
         # A prior interruption may have persisted publication without its history.
         notice=review.get('notices',{}).get('publication')
         if notice is None:
+            if review.get('photoHold'):
+                if not awaiting:record_history(order,review)
+                print('[NOTICES] '+review['plan']['slug']+': page live, email held until photos are published.')
+                continue
             if not awaiting:
                 record_history(order,review)
                 # An interrupted run may have marked publication before sending.

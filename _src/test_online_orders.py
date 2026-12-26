@@ -14,6 +14,51 @@ def fixture():
     for key,value in {'Company':'Original','order email':'vendor@example.com','slug':'original','May-16':'Paid'}.items():row[HEADERS.index(key)]=value
     return order,row
 class ReviewTests(unittest.TestCase):
+    def test_new_page_waits_for_live_gallery_once(self):
+        order,_=fixture()
+        order['returning']=False
+        review=dict(state='applied',plan=dict(new=True,oldSlug=None,slug='original'),pageUrl='https://example.org/')
+        sent=[]
+        def bridge(action,**kw):
+            if action=='list':return [dict(order=order,review=copy.deepcopy(review))]
+            if action=='save':
+                review.update(kw['value'])
+                review['version']=kw['version']+1
+            else:
+                self.assertEqual(action,'send')
+                sent.append(action)
+                review['notices']={'publication':dict(state='accepted',messageId='test')}
+            return copy.deepcopy(review)
+        with tempfile.TemporaryDirectory() as tmp,patch.object(orders,'bridge',side_effect=bridge),patch.object(orders,'record_history'),patch.object(orders.subprocess,'run') as curl:
+            page=Path(tmp)/'original/index.html'
+            page.parent.mkdir()
+            page.write_text('no gallery')
+            orders.stage_publication(tmp)
+            curl.return_value=MagicMock(returncode=0,stdout=page.read_text())
+            self.assertTrue(orders.publication_requested('a'*64))
+            self.assertEqual(review['state'],'published')
+            orders.finish_publication()
+            self.assertFalse(sent)
+            page.write_text('<img class="vendor-photo" src="photo.jpg">')
+            orders.stage_publication(tmp)
+            self.assertFalse(orders.publication_requested('b'*64))
+            self.assertFalse(sent)
+            curl.return_value.stdout=page.read_text()
+            orders.publication_requested('b'*64)
+            orders.finish_publication()
+            self.assertEqual(sent,['send'])
+
+    def test_zero_images_does_not_hold_existing_or_reused_pages(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(orders,'save'),patch.object(orders,'bridge') as bridge:
+            page=Path(tmp)/'original/index.html'
+            page.parent.mkdir()
+            page.write_text('no gallery')
+            for new in (True,False):
+                review=dict(state='applied',plan=dict(new=new,oldSlug='original',slug='original'))
+                bridge.return_value=[dict(order=fixture()[0],review=review)]
+                orders.stage_publication(tmp)
+                self.assertNotIn('photoHold',review)
+
     def test_unicode_formula_slug_and_approval_retry(self):
         order,row=fixture()
         name='Froggy Sculptures R Us 🐸'
