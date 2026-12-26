@@ -11,6 +11,21 @@ import site_build as build
 from run_summary import count,take_counts
 
 class RemoteTests(unittest.TestCase):
+    def test_entrypoint_invokes_only_online_orders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            src=root/'_src'
+            src.mkdir()
+            for name in ('process_orders.sh','unattended.sh'):
+                (src/name).write_bytes(Path(__file__).with_name(name).read_bytes())
+            py=root/'.venv-sheets/bin/python'
+            py.parent.mkdir(parents=True)
+            py.write_text('#!/bin/bash\necho "$@"\n')
+            py.chmod(0o700)
+            for args in ([],['--dry-run']):
+                output=subprocess.check_output(['bash',src/'process_orders.sh',*args],text=True)
+                self.assertEqual(output.split(),['-B',str(src/'online_orders.py'),*args])
+
     def test_normal_run_processes_all_pending_once_without_prompts(self):
         from test_online_orders import fixture
         items=[]
