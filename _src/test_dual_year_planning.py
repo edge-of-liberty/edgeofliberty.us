@@ -123,7 +123,7 @@ class RenderingTests(unittest.TestCase):
         data=dual.merge([(2026,a),(2027,b)])
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/'_includes').mkdir();(root/'_data').mkdir()
-            (root/'_includes/date_intro.html').write_text('<p>Welcome</p><p>Be a <a href="https://batshitcrazyfarms.com/checkout">vendor</a></p>')
+            (root/'_includes/date_intro.html').write_text('<p>Welcome</p><p>Be a <a href="/book/">vendor</a></p>')
             (root/'archived').mkdir();(root/'archived/index.html').write_text('Existing page')
             path=root/'_data/build.json';path.write_text(json.dumps(data))
             for builder in ['build_vendors.py','build_dates.py']:
@@ -179,8 +179,10 @@ class RenderingTests(unittest.TestCase):
                     self.assertIn('/images/event-default.jpg',text)
             self.assertEqual(len(list(root.glob('*-2027/index.html'))),13)
             self.assertIn('unable to attend',(root/'october-18-2026/index.html').read_text())
-            self.assertIn('/v/261101',(root/'november-01-2026/index.html').read_text())
-            self.assertNotIn('/book/',upcoming)
+            self.assertIn('href="/book/"',(root/'november-01-2026/index.html').read_text())
+            self.assertNotIn('/ols/',(root/'november-01-2026/index.html').read_text())
+            self.assertIn('href="/book/"',upcoming)
+            self.assertNotIn('/ols/',upcoming)
             menu=(root/'_includes/dates_dropdown.html').read_text()
             self.assertNotIn('/book/',menu)
             self.assertNotIn('-2026/',menu)

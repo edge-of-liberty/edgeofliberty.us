@@ -52,7 +52,7 @@ EVENT_DESC = (
 ORG_NAME = "The Edge of Liberty"
 ORG_URL = "https://www.edgeofliberty.us/"
 GOOGLE_MAPS_PLACE_URL = "https://www.google.com/maps/place/The+Edge+of+Liberty/@41.521809,-87.036052,673m/data=!3m1!1e3!4m12!1m5!3m4!2zNDHCsDMxJzE4LjUiTiA4N8KwMDInMDkuOCJX!8m2!3d41.521809!4d-87.036052!3m5!1s0x8811992fc22aca43:0x4d56a127dde0ee9c!8m2!3d41.5215535!4d-87.0360516!16s%2Fg%2F11j78ky1z0"
-BOOKING_BASE_URL = "https://batshitcrazyfarms.com/off-season-market/ols/products/the-edge-of-liberty-craft-fair-space"
+BOOKING_BASE_URL = "/book/"
 BOOKING_VARIANTS = {
     "may-17-2026": "260517",
     "may-31-2026": "260531",
@@ -141,7 +141,7 @@ def date_booking_url(slug):
     variant = BOOKING_VARIANTS.get(slug)
     if not variant:
         return ""
-    return f"{BOOKING_BASE_URL}/v/{variant}"
+    return BOOKING_BASE_URL
 
 
 def has_food_truck(date_info):

@@ -13,38 +13,8 @@
     {% assign has_food_truck = true %}
   {% endif %}
 {% endfor %}
-{% assign booking_variant = "" %}
-{% case date_slug %}
-  {% when "may-17-2026" %}
-    {% assign booking_variant = "260517" %}
-  {% when "may-31-2026" %}
-    {% assign booking_variant = "260531" %}
-  {% when "june-14-2026" %}
-    {% assign booking_variant = "260614" %}
-  {% when "june-28-2026" %}
-    {% assign booking_variant = "260628" %}
-  {% when "july-12-2026" %}
-    {% assign booking_variant = "260712" %}
-  {% when "july-19-2026" %}
-    {% assign booking_variant = "260719" %}
-  {% when "july-26-2026" %}
-    {% assign booking_variant = "260726" %}
-  {% when "august-09-2026" %}
-    {% assign booking_variant = "260809" %}
-  {% when "august-23-2026" %}
-    {% assign booking_variant = "260823" %}
-  {% when "september-06-2026" %}
-    {% assign booking_variant = "260906" %}
-  {% when "september-20-2026" %}
-    {% assign booking_variant = "260920" %}
-  {% when "october-04-2026" %}
-    {% assign booking_variant = "261004" %}
-  {% when "october-18-2026" %}
-    {% assign booking_variant = "261018" %}
-  {% when "november-01-2026" %}
-    {% assign booking_variant = "261101" %}
-{% endcase %}
-{% assign date_booking_link = booking_link | append: "/v/" | append: booking_variant %}
+
+{% assign date_booking_link = booking_link %}
 
 <article class="food-truck-date-card{% unless is_upcoming_date %} food-truck-date-card-past{% endunless %}">
   <h3 class="food-truck-date-cell"><a href="/{{ date_slug }}/">{{ date_info.display }}</a></h3>

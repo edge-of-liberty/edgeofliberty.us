@@ -4,6 +4,7 @@ import html
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 import os
 import sys
 from vendor_links import DOMAINS, vendor_link
@@ -160,6 +161,13 @@ for vendor in identity_vendors:
         vendor["public_phone"] = ""
     for field in (*DOMAINS, 'website', 'store'):
         if field in vendor:vendor[field] = vendor_link(field, vendor[field])
+    # Retired BCF storefront must not reappear from historical registration data.
+    for field in ('website', 'store'):
+        link = urlsplit(vendor.get(field) or '')
+        if (link.hostname or '').lower().removeprefix('www.') == 'batshitcrazyfarms.com':
+            if field == 'store' or '/ols/' in link.path or link.path.startswith('/off-season-market'):
+                vendor[field] = ''
+
 directory_vendors = [v for v in identity_vendors
                      if "participation" not in v or any(v["participation"].values())]
 page_vendors = [v for v in identity_vendors
