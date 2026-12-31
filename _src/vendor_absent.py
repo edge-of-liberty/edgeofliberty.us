@@ -11,8 +11,8 @@ import uuid
 from authorize_orders import ORDER_SCOPES
 from google_sheets import get_credentials, load_config, private_write
 
-ROOT = Path('/Users/nancy/edgeofliberty.us')
-CHH = Path('/Users/nancy/createhappinesshouse.com')
+ROOT = Path(__file__).resolve().parents[1]
+CHH = ROOT.parent / "createhappinesshouse.com"
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
           'August', 'September', 'October', 'November', 'December']
 
