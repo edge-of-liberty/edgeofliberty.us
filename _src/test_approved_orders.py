@@ -36,18 +36,18 @@ class ApprovedOrdersTests(unittest.TestCase):
   before.append(['=AP2&D2','=lookup']+['OLD']+['']*60)
   planned,updates,new,_=import_plan(order,before,skus)
   for i in new:planned[i][:2]=['=AP&D','=lookup']
-  planning=MagicMock();planning.book='book';planning.config={'orders_sheet_id':42}
+  planning=MagicMock();planning.book='book';planning.config={'orders_sheet_id':1345923496}
   sheets=planning.client.spreadsheets()
   keys=[list(skus.values()),['Jul-11','Aug-22','Oct-3']]
   sheets.values().get().execute.side_effect=[{'values':keys},{'values':before},{'values':before},{'values':planned}]
-  sheets.get().execute.return_value={'sheets':[{'properties':{'sheetId':42,'title':'DOWNLOAD orders','gridProperties':{'rowCount':1000}}}]}
+  sheets.get().execute.return_value={'sheets':[{'properties':{'sheetId':514124464,'title':'2027 Craft Fair Planning'}},{'properties':{'sheetId':1345923496,'title':'DOWNLOAD orders','gridProperties':{'rowCount':1000}}}]}
   approved_orders.apply(planning,order)
   requests=sheets.batchUpdate.call_args.kwargs['body']['requests']
   for req in requests:
    if 'copyPaste' in req:
-    self.assertEqual(req['copyPaste']['destination']['sheetId'],42)
+    self.assertEqual(req['copyPaste']['destination']['sheetId'],1345923496)
     self.assertEqual(req['copyPaste']['source']['endColumnIndex'],2)
-   else:self.assertEqual(req['updateCells']['start']['sheetId'],42)
+   else:self.assertEqual(req['updateCells']['start']['sheetId'],1345923496)
   planning.read.assert_not_called()
  def annual_fixture(self):
   from datetime import date,timedelta

@@ -8,7 +8,7 @@ from google_sheets import get_credentials, load_config
 from authorize_orders import ORDER_SCOPES
 
 ROOT = Path(__file__).resolve().parents[1]
-TITLE = 'DOWNLOAD sitemap.xml'
+SHEET_ID = 2060918622
 PATTERNS = {1: '=split(A{row},">")', 3: '=split(C{row},"<")', 6: '=split(D{row},"/")'}
 
 
@@ -37,8 +37,8 @@ def client():
 
 def inspect(service, book):
     tabs=service.spreadsheets().get(spreadsheetId=book,fields='sheets(properties)').execute(num_retries=2)['sheets']
-    prop=next(t['properties'] for t in tabs if t['properties']['title']==TITLE)
-    area=f"'{TITLE}'!A1:G{prop['gridProperties']['rowCount']}"
+    prop=next(t['properties'] for t in tabs if t['properties']['sheetId']==SHEET_ID)
+    area="'" + prop['title'].replace("'", "''") + f"'!A1:G{prop['gridProperties']['rowCount']}"
     rows=service.spreadsheets().values().get(spreadsheetId=book,range=area,valueRenderOption='FORMULA').execute(num_retries=2).get('values',[])
     return prop, rows
 

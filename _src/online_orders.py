@@ -13,7 +13,7 @@ from datetime import datetime
 from vendor_links import DOMAINS, vendor_link
 from vendor_identity import load as aliases_load, canonical, rename, PATTERN, slugify, planning_slug
 ROOT=Path(__file__).resolve().parents[1]
-TAB='2027 Craft Fair Planning'
+from google_sheets import sheet_a1
 SID=514124464
 FIELDS={'name':'Company','contactName':'order name','phone':'order phone','shortDescription':'Short Description','website':'Website','store':'Store','facebook':'Facebook','instagram':'Instagram','youtube':'Youtube','tiktok':'TikTok','publicEmail':'Public email','publicPhone':'Public phone'}
 
@@ -209,14 +209,14 @@ class Planning:
         self.config=load_config();_,self.client=clients(self.config);self.book=self.config['spreadsheet_id']
         tabs=self.client.spreadsheets().get(spreadsheetId=self.book,fields='sheets(properties(sheetId,title))').execute(num_retries=0)['sheets']
         names={t['properties']['sheetId']:t['properties']['title'] for t in tabs}
-        if names.get(SID)!=TAB or names.get(1345923496)!='DOWNLOAD orders' or self.config['orders_sheet_id']!=1345923496:
+        if SID not in names or 1345923496 not in names or self.config['orders_sheet_id']!=1345923496:
             raise RuntimeError('Planning or Orders identity changed; no write attempted')
     def read(self,mode='FORMATTED_VALUE'):
-        return self.client.spreadsheets().values().get(spreadsheetId=self.book,range=f"'{TAB}'!A9:AQ",valueRenderOption=mode).execute(num_retries=0).get('values',[])
+        return self.client.spreadsheets().values().get(spreadsheetId=self.book,range=sheet_a1(self.client.spreadsheets(),self.book,SID,'A9:AQ'),valueRenderOption=mode).execute(num_retries=0).get('values',[])
     def verify_archive(self,order):
         slug=order.get('historicalSlug')
         if not slug:return
-        rows=self.client.spreadsheets().values().get(spreadsheetId=self.book,range="'2026 Craft Fair Planning'!A9:AQ").execute(num_retries=0)['values']
+        rows=self.client.spreadsheets().values().get(spreadsheetId=self.book,range=sheet_a1(self.client.spreadsheets(),self.book,1777984672,'A9:AQ')).execute(num_retries=0)['values']
         headers=rows[0]
         matches=[r for r in rows[1:] if planning_slug(cell(r,headers.index('slug')))==slug]
         if len(matches)!=1 or cell(matches[0],headers.index('order email')).strip().casefold()!=order['customer']['email'].casefold() or cell(matches[0],0).strip()!=order['customer']['name']:
@@ -444,7 +444,7 @@ def published_vendor(url):
     planning=Planning()
     aliases=aliases_load()
     for year in (2027,2026):
-        rows=planning.client.spreadsheets().values().get(spreadsheetId=planning.book,range=f"'{year} Craft Fair Planning'!A1:AQ",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
+        rows=planning.client.spreadsheets().values().get(spreadsheetId=planning.book,range=sheet_a1(planning.client.spreadsheets(),planning.book,{2026:1777984672,2027:514124464}[year],'A1:AQ'),valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
         h=rows[8]
         matches=[row for row in rows[9:] if canonical(planning_slug(cell(row,h.index('slug'))),aliases)==slug]
         if not matches:continue

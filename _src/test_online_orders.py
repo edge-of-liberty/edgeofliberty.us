@@ -467,6 +467,7 @@ class PublishedEmailContext(unittest.TestCase):
         row[0]='Fixture';row[13]='private@example.org';row[40]='fixture'
         row[17:20]=['Paid','Refunded','Paid']
         with patch.object(orders,'Planning') as planning,patch.object(orders.subprocess,'run',return_value=response):
+            planning.return_value.client.spreadsheets.return_value.get.return_value.execute.return_value={'sheets':[{'properties':{'sheetId':514124464,'title':"O'Brien current"}},{'properties':{'sheetId':1777984672,'title':'Archive'}}]}
             action=planning.return_value.client.spreadsheets.return_value.values.return_value.get.return_value
             action.execute.return_value={'values':[[]]*7+[keys,header,row]}
             current=orders.published_vendor(url)

@@ -57,9 +57,10 @@ def apply(planning,order):
 def order_source(planning):
     sheets=planning.client.spreadsheets();book=planning.book
     read=lambda area:sheets.values().get(spreadsheetId=book,range=area,valueRenderOption='FORMULA').execute(num_retries=0).get('values',[])
-    keys=sheets.values().get(spreadsheetId=book,range="'2027 Craft Fair Planning'!R8:AE9",valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
+    from google_sheets import sheet_a1
+    keys=sheets.values().get(spreadsheetId=book,range=sheet_a1(sheets,book,514124464,'R8:AE9'),valueRenderOption='FORMATTED_VALUE').execute(num_retries=0)['values']
     skus={('annual' if h=='Season Pass' else datetime.strptime(h+'-2027','%b-%d-%Y').date().isoformat()):str(k) for k,h in zip(keys[0],keys[1])}
-    area="'DOWNLOAD orders'!A1:BK";before=read(area)
+    area=sheet_a1(sheets,book,1345923496,'A1:BK');before=read(area)
     if before[0][49:63]!=paypal_orders.HEADERS:raise RuntimeError('DOWNLOAD orders payment schema changed')
     return sheets,book,read,area,before,skus
 
@@ -85,7 +86,6 @@ def _apply(planning,order,check):
     if not updates:return
     props=sheets.get(spreadsheetId=book,fields='sheets(properties)').execute(num_retries=0)['sheets']
     prop=next(t['properties'] for t in props if t['properties']['sheetId']==planning.config['orders_sheet_id'])
-    if prop['title']!='DOWNLOAD orders':raise RuntimeError('Incorrect order tab')
     if read(area)!=before:raise RuntimeError('Orders changed during approval; no write attempted')
     sid=prop['sheetId'];requests=[]
     end=max(new,default=0)+1

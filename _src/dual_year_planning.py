@@ -11,8 +11,7 @@ import sys
 from google_sheets import SheetsError, private_write
 from fetch_planning_sheet import planning_values, column_name
 
-SOURCES = ((2026, 1777984672, '2026 Craft Fair Planning'),
-           (2027, 514124464, '2027 Craft Fair Planning'))
+SOURCES = ((2026, 1777984672), (2027, 514124464))
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -69,14 +68,15 @@ def fetch_website(service, config, private_2027_output=None):
     tabs = service.spreadsheets().get(spreadsheetId=config['spreadsheet_id'],
         fields='sheets(properties)').execute(num_retries=2)['sheets']
     seasons = []
-    for year, sid, title in SOURCES:
+    for year, sid in SOURCES:
         matches = [t['properties'] for t in tabs if t['properties']['sheetId'] == sid]
-        if len(matches) != 1 or matches[0]['title'] != title:
-            raise SheetsError(f'Expected Planning tab {title!r}, sheet ID {sid}')
+        if len(matches) != 1:
+            raise SheetsError(f'Expected Planning sheet ID {sid}')
+        title = matches[0]['title']
         rows = planning_values(service, dict(config, planning_sheet_id=sid, year=year))
         # Unlike formatted CSV, native date cells retain the real year.
         native = service.spreadsheets().get(spreadsheetId=config['spreadsheet_id'],
-            ranges=[f"'{title}'!A9:{column_name(len(rows[8]))}9"],
+            ranges=["'" + title.replace("'", "''") + f"'!A9:{column_name(len(rows[8]))}9"],
             fields='sheets(data(rowData(values(effectiveValue,effectiveFormat(numberFormat)))))').execute(num_retries=2)
         cells = native['sheets'][0]['data'][0]['rowData'][0].get('values', [])
         validate_date_cells(rows[8], cells, year, title)

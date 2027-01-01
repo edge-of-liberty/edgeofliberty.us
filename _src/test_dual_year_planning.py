@@ -83,7 +83,7 @@ class AcquisitionTests(unittest.TestCase):
         with self.assertRaisesRegex(SheetsError,'underlying date'):dual.validate_date_cells(['May-16'],[cell],2026,'wrong')
         with self.assertRaises(SheetsError):dual.validate_date_cells(['May-16'],[{}],2027,'missing')
     def test_exact_sources_and_year_pairing(self):
-        service=MagicMock();props=[{'properties':{'sheetId':sid,'title':title}} for year,sid,title in dual.SOURCES]
+        service=MagicMock();props=[{'properties':{'sheetId':sid,'title':"Renamed O'Brien "+str(year)}} for year,sid in dual.SOURCES]
         native={'sheets':[{'data':[{'rowData':[{'values':[]}]}]}]}
         service.spreadsheets().get().execute.side_effect=[{'sheets':props},native,native]
         rows=[[] for _ in range(8)]+[['Company','slug']]
@@ -92,9 +92,9 @@ class AcquisitionTests(unittest.TestCase):
             dual.fetch_website(service,{'spreadsheet_id':'test','planning_sheet_id':1777984672,'year':2026})
         self.assertEqual([(c.args[1]['planning_sheet_id'],c.args[1]['year']) for c in fetch.call_args_list],[(1777984672,2026),(514124464,2027)])
         self.assertEqual([c.args[2] for c in validate.call_args_list],[2026,2027])
-    def test_wrong_tab_title_stops(self):
-        s=MagicMock();s.spreadsheets().get().execute.return_value={'sheets':[{'properties':{'sheetId':1777984672,'title':'Wrong'}}]}
-        with self.assertRaisesRegex(SheetsError,'Expected Planning tab'):dual.fetch_website(s,{'spreadsheet_id':'test'})
+    def test_missing_numeric_tab_stops(self):
+        s=MagicMock();s.spreadsheets().get().execute.return_value={'sheets':[{'properties':{'sheetId':123,'title':'2026 Craft Fair Planning'}}]}
+        with self.assertRaisesRegex(SheetsError,'Expected Planning sheet ID'):dual.fetch_website(s,{'spreadsheet_id':'test'})
 
 
 class RenderingTests(unittest.TestCase):

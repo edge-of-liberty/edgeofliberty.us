@@ -134,3 +134,18 @@ def read_request(request):
             429: 'Google rate limit reached; retry later.',
         }.get(status, 'Check network connectivity and Google service availability, then retry.')
         raise SheetsError(f'Sheets read failed{f" (HTTP {status})" if status else ""}. {detail}') from None
+
+
+def quote_tab(title):
+    return "'" + title.replace("'", "''") + "'"
+
+
+def sheet_a1(api, book, sheet_id, cells=''):
+    """Resolve only the configured numeric ID; never substitute a same-named tab."""
+    if type(sheet_id) is not int or sheet_id < 0:
+        raise ValueError('Sheet ID must be a nonnegative integer')
+    tabs = api.get(spreadsheetId=book, fields='sheets(properties)').execute(num_retries=0).get('sheets', [])
+    matches = [t['properties'] for t in tabs if t['properties']['sheetId'] == sheet_id]
+    if len(matches) != 1:
+        raise RuntimeError(f'Configured sheet ID {sheet_id} missing or ambiguous')
+    return quote_tab(matches[0]['title']) + ('!' + cells if cells else '')
