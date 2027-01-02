@@ -35,7 +35,7 @@ def import_plan(order,before,skus):
     for item in ([{'amountMinor':q['amountMinor']}] if q['annual'] else q['items']):
         sku=skus['annual'] if q['annual'] else skus[item['date']];amount=f"{item['amountMinor']/100:.2f}"
         title='Edge of Liberty 2027 Season Pass' if q['annual'] else 'Edge of Liberty Craft Fair '+datetime.strptime(item['date'],'%Y-%m-%d').strftime('%b %d, %Y')
-        primary.append([oid,customer['email'],when.date().isoformat(),'Paid',customer.get('contactName',''),customer.get('phone',''),title,sku,'1',amount,amount,total,total,'Approved EOL '+label+' registration '+order['id'],'PayPal '+label,'', '', ''])
+        primary.append([oid,customer['email'],when.date().isoformat(),'Double' if q.get('double') is True else 'Paid',customer.get('contactName',''),customer.get('phone',''),title,sku,'1',amount,amount,total,total,'Approved EOL '+label+' registration '+order['id'],'PayPal '+label,'', '', ''])
         items.append(dict(sku=sku,title=title,item_id=sku,unit=amount,qty='1',total=amount))
     # Same exact invoice/SKU matching, preservation and payment enrichment logic
     # as GoDaddy imports; only the authenticated source of the input differs.
@@ -72,7 +72,7 @@ def already_paid(planning,order):
     if not lines:return False
     # Reuse the importer checks for capture, verified email and exact SKU set.
     import_plan(order,before,skus)
-    if any(r[6]!='Paid' for r in lines):
+    if any(r[6]!=('Double' if order['quote'].get('double') is True else 'Paid') for r in lines):
         raise RuntimeError('Imported payment status changed in DOWNLOAD orders; review before publishing')
     occupied=set(skus.values()) if order['quote']['annual'] else {skus['annual'],*(r[41] for r in lines)}
     for r in before[1:]:

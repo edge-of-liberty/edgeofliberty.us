@@ -41,3 +41,11 @@ test('review focuses top and prevents hosted autofocus while respecting subseque
  assert.equal(focus,1);assert.ok(panel.inert);finish();assert.equal(scroll,2);assert.ok(!panel.inert);
  const second=beginReview(title,panel,win);win.dispatchEvent(new Event('keydown'));second();assert.equal(focus,3);
 });
+
+test('double pass savings compare doubled dates to doubled pass without doubling server quotes twice',()=>{
+ const dates=Array.from({length:13},(_,i)=>String(i));
+ const p={existing:{dates:[]},dates,offers:Object.fromEntries(dates.map(d=>[d,{amountMinor:2500}])),passMinor:25000};
+ assert.equal(passOffer(p,dates.slice(0,10),undefined,true),null);
+ assert.deepEqual(passOffer(p,dates,undefined,true),{total:65000,savings:15000,count:13});
+ assert.deepEqual(passOffer(p,dates,{amountMinor:65000},true),{total:65000,savings:15000,count:13});
+});

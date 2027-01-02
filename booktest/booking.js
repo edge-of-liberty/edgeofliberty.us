@@ -1,6 +1,6 @@
 import {webAddress,validCardName,profileLimits,requiredProfileFields,validateProfile,validateEmail,validateCode,shortDescriptionState,setupErrors,showErrors} from './validation.js?v=vendor-contact';
 import {previousPage,focusWelcome,vendorView,profileNotice,profileValues,previewPath,confirmationView,registrationSession,resetRegistrationSessions,reviewRegistration,recoveryLink} from './vendor-view.js?v=archive-match';
-import {passOffer,beginReview,canReview,withDisabledButtons,verificationFailure} from './review-state.js?v=review-pass';
+import {passOffer,beginReview,canReview,withDisabledButtons,verificationFailure} from './review-state.js?v=double-space';
 import {loadPayPal,mountCheckout,paymentCallbacks,watchPayment} from './checkout.js';
 const api='https://6hy5v6405n5f1br8.dyb.lambda-web.us-east-2.on.aws/v1/vendors/eol/';
 const params=new URLSearchParams(location.search),internal=params.get('flow')==='internal';
@@ -16,6 +16,8 @@ let stopPaymentWatch;
 let token=saved.token||'',registration=reviewRegistration(saved,params),profile,challenge,selection,priced,requestId,checkout;
 let option=saved.option==='season'?'season':'individual';
 let individualDates=new Set();
+let doubleChoice=typeof saved.double==='boolean'?saved.double:undefined;
+const spaceMultiplier=()=>form.elements.double.checked?2:1;
 const optionsUrl='/booktest/'+(internal?'?flow=internal':'');
 function offerRecovery(pending){
  const href=recoveryLink({...saved,pending},internal);
@@ -74,7 +76,7 @@ sandboxKey.value=sessionStorage.getItem('eol-sandbox-key')||'';
 sandboxKey.oninput=()=>sessionStorage.setItem('eol-sandbox-key',sandboxKey.value);
 $('clear-sandbox').onclick=()=>{sessionStorage.removeItem('eol-sandbox-key');sessionStorage.removeItem(storageKey);location.assign('/booktest/');};
 const save=(pending=false)=>{
- const session={token,registration,option,pending};
+ const session={token,registration,option,pending,double:doubleChoice};
  sessionStorage.setItem(storageKey,JSON.stringify(session));
  $('recovery').hidden=true;
  // Refresh can resume an unresolved payment. Never put a verification token in the URL.
@@ -122,9 +124,9 @@ async function action(fn){
 }
 function showPassOffer(stage,dates,quote){
  const box=$(stage+'-offer');
- const offer=!internal&&!registration&&!form.elements.pageOnly.checked&&!form.elements.annual.checked&&passOffer(profile,dates,quote);
+ const offer=!internal&&!registration&&!form.elements.pageOnly.checked&&!form.elements.annual.checked&&passOffer(profile,dates,quote,form.elements.double.checked);
  box.hidden=!offer;
- if(offer)box.querySelector('p').textContent="You've selected "+offer.count+' dates totaling '+money(offer.total)+'. Our Season Pass includes all '+profile.dates.length+' fairs for just '+money(profile.passMinor)+'. Switch to the Season Pass and save '+money(offer.savings)+'!';
+ if(offer)box.querySelector('p').textContent="You've selected "+offer.count+' dates totaling '+money(offer.total)+'. Our Season Pass includes all '+profile.dates.length+' fairs for just '+money(profile.passMinor*spaceMultiplier())+'. Switch to the Season Pass and save '+money(offer.savings)+'!';
 }
 for(const stage of ['selection','review']){
  $(stage+'-keep').onclick=()=>{
@@ -147,7 +149,7 @@ function updateReview(){
  const dates=selected.map(c=>c.value);
  const total=$('selection-total');
  total.hidden=!enabled||internal||form.elements.pageOnly.checked;
- if(!total.hidden)total.textContent='Total: '+money(form.elements.annual.checked?profile.passMinor:dates.reduce((sum,d)=>sum+profile.offers[d].amountMinor,0));
+ if(!total.hidden)total.textContent='Total: '+money(spaceMultiplier()*(form.elements.annual.checked?profile.passMinor:dates.reduce((sum,d)=>sum+profile.offers[d].amountMinor,0)));
  showPassOffer('selection',dates);
  $('review-order').textContent=form.elements.pageOnly.checked?'Submit page updates':'Review order';
  const ready=enabled&&!profile?.historical?.needsOrganizerReview&&(!form.elements.confirmHistorical.required||form.elements.confirmHistorical.checked);
@@ -172,7 +174,7 @@ $('code-form').onsubmit=event=>{
   try{
    const result=await call('verify','POST',{challenge:pending,code});
    if(pending!==challenge)return;
-   profile=result;token=result.token;registration='';
+   profile=result;if(token!==result.token)doubleChoice=undefined;token=result.token;registration='';
    try{save();}catch{/* Keep the in-memory session usable if storage is full. */}
    renderProfile();
    $('verification-status').textContent='';
@@ -224,8 +226,10 @@ function renderProfile(){
  for(const date of profile.existing.dates){const tag=document.createElement('span');tag.textContent=formatDate(date)+' · Booked';$('booked-dates').append(tag);}
  $('choose-booking').hidden=!!prior||!view.canPurchase;
  form.elements.annual.checked=false;
+ form.elements.double.checked=doubleChoice??profile.vendor?.double===true;
+ doubleChoice=form.elements.double.checked;
  setIntent(profile.existing.annual?'page':'booking');
- $('pass-price').textContent=profile.passMinor?money(profile.passMinor):'';
+ $('pass-price').textContent=profile.passMinor?money(profile.passMinor*spaceMultiplier()):'';
  $('annual-choice').hidden=!profile.offers||Object.values(profile.offers).some(o=>o.closed||o.soldOut)||profile.existing.annual||profile.existing.dates.length>0;
  $('internal-test').hidden=!internal;
  reviewChanged();
@@ -244,7 +248,7 @@ function renderDates(){
   check.checked=form.elements.annual.checked||(!check.disabled&&chosen.has(date));
   const detail=!offer?'Availability unavailable':offer.past?'Fair ended':offer.closed?
    ((offer.spaces==null?'Contact us for walk-in availability':offer.spaces===0?'Sold out':offer.spaces+' walk-in spaces')+' · '+money(offer.walkInMinor)+' cash, subject to availability. Arrive 9:00–9:30 am.'):
-   offer.soldOut?'Sold out':money(offer.amountMinor);
+   offer.soldOut?'Sold out':money(offer.amountMinor*spaceMultiplier());
   span.textContent=formatDate(date)+' · '+detail;
   label.append(check,span);$('dates').append(label);}
 }
@@ -264,6 +268,7 @@ form.elements.confirmHistorical.onchange=updateReview;
 $('questionnaire').addEventListener('input',()=>{
  if(form.elements.confirmHistorical.checked){form.elements.confirmHistorical.checked=false;updateReview();}
 });
+form.elements.double.onchange=()=>{doubleChoice=form.elements.double.checked;save();$('pass-price').textContent=money(profile.passMinor*spaceMultiplier());renderDates();updateReview();};
 form.elements.annual.onchange=()=>chooseOption(form.elements.annual.checked?'season':'individual');
 $('dates').onchange=()=>{individualDates=new Set([...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value));$('dates-error').hidden=true;updateReview();};
 function setIntent(intent){
@@ -318,7 +323,7 @@ form.onsubmit=event=>{event.preventDefault();
  }
  if(!showErrors(form,currentErrors())){notice('Please correct the marked fields. Your information is still here.');return;}action(async()=>{selection=Object.fromEntries(new FormData(form));
  if(profile.historical?.pageUrl)selection.historicalVersion=profile.historical.version;
- if(!profile.vendor||profile.historical)selection.participated="no";selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
+ if(!profile.vendor||profile.historical)selection.participated="no";selection.shortDescription=shortDescriptionState(selection.shortDescription||'').text;delete selection.testKey;if(form.elements.pageOnly.checked){const result=await call('page-changes','POST',{...selection,requestId:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('')});registration=result.id;save();renderResult(result);return;}selection.double=form.elements.double.checked;selection.annual=form.elements.annual.checked;selection.dates=[...$('dates').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);priced=await call('quote','POST',selection);requestId=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');$('summary-lines').replaceChildren();line($('summary-lines'),priced.double?'Two adjacent 12×12 spaces':'One 12×12 space');line($('summary-lines'),'Previously booked: '+(priced.previousDates.join(', ')||'None'));for(const item of priced.items)line($('summary-lines'),(item.label||item.date)+' — '+money(item.amountMinor));form.hidden=true;$('order-summary').hidden=false;if(internal){$('payment-explanation').textContent='This complimentary registration does not require payment.';$('pay').textContent='Complete complimentary registration';}notice('Review your selection before paying.');await preparePayment();});};
 $('edit').onclick=()=>{$('order-summary').hidden=true;form.hidden=false;focusWelcome($('welcome'));};
 async function preparePayment(){
  $('amount-due').textContent=internal?'Complimentary total: $0':'Total due: '+money(priced.amountMinor);
@@ -405,7 +410,7 @@ function renderResult(result){
  line($('result-details'),'Confirmation reference: '+result.id);
  if(result.vendorName)line($('result-details'),'Vendor: '+result.vendorName);
  if(view.pageOnly){line($('result-details'),'We’ll review your updates before publishing them. No payment was required.');}
- else{line($('result-details'),(result.quote.annual?'Season pass: ':'Dates: ')+result.quote.dates.join(', '));line($('result-details'),result.mode==='complimentary'?'Complimentary registration':money(result.quote.amountMinor));}
+ else{line($('result-details'),result.quote.double?'Two adjacent 12×12 spaces':'One 12×12 space');line($('result-details'),(result.quote.annual?'Season pass: ':'Dates: ')+result.quote.dates.join(', '));line($('result-details'),result.mode==='complimentary'?'Complimentary registration':money(result.quote.amountMinor));}
  if(['CREATED','PAYER_ACTION_REQUIRED'].includes(result.paymentStatus))line($('result-details'),'PayPal has not completed this payment. Return to secure payment to check your card details and continue with this same order.');
  if(result.state==='expired')line($('result-details'),'This unpaid checkout expired. No payment was confirmed; use Manage my registration to choose dates again.');
  if(paid)line($('result-details'),'Thank you for joining us! The organizer will review your booking and any page changes before publishing them. You’ll receive a separate email with your vendor-page link when everything is published.');

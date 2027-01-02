@@ -25,6 +25,20 @@ class ApprovedOrdersTests(unittest.TestCase):
    self.assertEqual(planned[i][3],'verified@example.com');self.assertEqual(planned[i][6],'Paid');self.assertEqual(planned[i][52],'CAPTURE');self.assertIn(planned[i][41],skus.values())
    planned[i][0]='=AP&D';planned[i][1]='=lookup'
   again,updates,new,_=import_plan(order,planned,skus);self.assertEqual(updates,{});self.assertEqual(new,[])
+ def test_double_individual_and_season_orders_preserve_sandbox_workflow(self):
+  for annual in (False,True):
+   order,before,skus=self.annual_fixture() if annual else self.fixture()
+   skus['annual']='27SEASON';order['mode']='sandbox';q=order['quote'];q['double']=True
+   q['amountMinor']=50000 if annual else 15000
+   for item in q['items']:item['amountMinor']=50000 if annual else 5000
+   rows,_,added,_=import_plan(order,before,skus)
+   self.assertEqual(len(added),1 if annual else 3)
+   for i in added:
+    self.assertEqual(rows[i][6],'Double');self.assertIn('SANDBOX',rows[i][2]);self.assertEqual(rows[i][44],'1')
+   self.assertEqual(rows[added[0]][58],'500.00' if annual else '50.00')
+   self.assertFalse(import_plan(order,rows,skus)[2])
+   with patch('approved_orders.order_source',return_value=(None,None,None,None,rows,skus)):
+    self.assertTrue(approved_orders.already_paid(None,order))
  def test_conflicting_capture_fails_closed(self):
   order,before,skus=self.fixture();rows,_,_,_=import_plan(order,before,skus);rows[1][52]='OTHER'
   with self.assertRaisesRegex(RuntimeError,'conflicts'):import_plan(order,rows,skus)

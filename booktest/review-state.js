@@ -20,11 +20,12 @@ export function verificationFailure(path,code){
   : 'We couldn’t load your registration. Please try the same code again shortly.';
 }
 
-export function passOffer(profile,dates,quote){
+export function passOffer(profile,dates,quote,double=false){
  if(!profile?.passMinor||profile.existing.annual||profile.existing.dates.length||quote?.annual||
     profile.dates.some(d=>!profile.offers?.[d]||profile.offers[d].closed||profile.offers[d].soldOut))return null;
- const total=quote?.amountMinor??dates.reduce((sum,d)=>sum+profile.offers[d].amountMinor,0);
- return total>profile.passMinor?{total,savings:total-profile.passMinor,count:dates.length}:null;
+ const multiplier=double?2:1,pass=profile.passMinor*multiplier;
+ const total=quote?.amountMinor??dates.reduce((sum,d)=>sum+profile.offers[d].amountMinor,0)*multiplier;
+ return total>pass?{total,savings:total-pass,count:dates.length}:null;
 }
 
 // Keep the heading visible while provider frames mount, unless the vendor moves on.
